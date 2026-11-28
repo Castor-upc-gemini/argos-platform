@@ -1,13 +1,35 @@
-"""Maestros cercanos (P1) — plan seccion 7.6.
+"""Router de maestros cercanos con datos ficticios de demostración (plan.md §7.6, T24)."""
 
-GET /v1/maestros?categoria=electricidad
+from fastapi import APIRouter, Query
 
-Datos FICTICIOS y rotulados como tales: la respuesta lleva datos_de_demostracion=true
-y cada maestro es_ficticio=true (plan seccion 4, regla 4).
-"""
+from app.data.maestros import listar_maestros_demo
+from app.routers.diagnosticos import ArgosAPIError, ArgosContractRoute, VALID_CATEGORIAS
+from app.schemas.diagnostico import MaestroSugerido
+from app.schemas.maestros import MaestrosDemoResponse
 
-from fastapi import APIRouter
+router = APIRouter(
+    prefix="/v1/maestros",
+    tags=["maestros"],
+    route_class=ArgosContractRoute,
+)
 
-router = APIRouter(prefix="/v1/maestros", tags=["maestros"])
 
-# TODO T24 (Edu, P1): GET /v1/maestros con datos ficticios en SQLite.
+@router.get("", response_model=MaestrosDemoResponse)
+def obtener_maestros(
+    categoria: str | None = Query(default=None),
+) -> MaestrosDemoResponse:
+    categoria_filtro: str | None = None
+    if categoria is not None and categoria.strip() != "":
+        if categoria not in VALID_CATEGORIAS:
+            raise ArgosAPIError(
+                status_code=422,
+                codigo="PARAMETROS_INVALIDOS",
+                mensaje="categoria debe ser electricidad, gasfiteria o albanileria.",
+            )
+        categoria_filtro = categoria
+
+    registros = listar_maestros_demo(categoria=categoria_filtro)
+    return MaestrosDemoResponse(
+        datos_de_demostracion=True,
+        maestros=[MaestroSugerido.model_validate(r) for r in registros],
+    )

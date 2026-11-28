@@ -27,3 +27,6 @@ data/rne/*
 
 # Empaquetados de los datos crudos (para pasarlos al equipo por fuera del repo)
 *.zip
+
+# Carpetas temporales que genera `adk deploy agent_engine`
+argos_agent_tmp*/

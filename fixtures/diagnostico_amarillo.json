@@ -1,0 +1,59 @@
+{
+  "id": "dia_01J8MOCKAMARILLO0000000001",
+  "problema": {
+    "titulo": "Tomacorriente sin línea a tierra",
+    "descripcion": "El tomacorriente presenta desgaste y no cuenta con conductor de puesta a tierra conectado al circuito derivado.",
+    "categoria": "electricidad"
+  },
+  "banderas": {
+    "involucra_gas": false,
+    "involucra_tablero_general": false,
+    "trabajo_en_altura_sin_proteccion": false
+  },
+  "semaforo": {
+    "nivel": "amarillo",
+    "motivo": "Requiere bajar la llave del circuito derivado, verificar ausencia de tensión y usar EPP dieléctrico.",
+    "forzado_por_regla": null
+  },
+  "epp": [
+    "Guantes dieléctricos",
+    "Lentes de seguridad",
+    "Calzado dieléctrico"
+  ],
+  "normas": [
+    {
+      "codigo": "RNE EM.010",
+      "titulo": "Instalaciones eléctricas interiores",
+      "pasaje": "Artículo 2.- Finalidad: Proveer de niveles adecuados de seguridad eléctrica en las edificaciones que garanticen la salud de las personas y el suministro continuo de energía eléctrica.",
+      "fuente": "Reglamento Nacional de Edificaciones, Norma Técnica EM.010 (RM N° 083-2019-VIVIENDA)"
+    }
+  ],
+  "materiales": [
+    {
+      "nombre": "Tomacorriente doble con tierra",
+      "cantidad": 1,
+      "unidad": "unidad",
+      "precio_min": 12,
+      "precio_max": 25,
+      "fuente_url": null
+    },
+    {
+      "nombre": "Cinta aislante eléctrica",
+      "cantidad": 1,
+      "unidad": "rollo",
+      "precio_min": 5,
+      "precio_max": 10,
+      "fuente_url": null
+    }
+  ],
+  "presupuesto": {
+    "min": 17,
+    "max": 35,
+    "moneda": "PEN",
+    "nota": "Precio de ejemplo"
+  },
+  "riesgo_estadistico": null,
+  "maestros_sugeridos": [],
+  "aviso_legal": "Herramienta de apoyo. No reemplaza a un profesional certificado.",
+  "latencia_ms": 45
+}

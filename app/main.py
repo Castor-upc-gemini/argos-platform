@@ -10,6 +10,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.data.db import init_db
+from app.data.maestros import init_maestros
 from app.routers import (
     diagnosticos,
     health,
@@ -24,8 +25,10 @@ from app.seguridad_api import verificar_api_key
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Dos conjuntos de tablas sobre el mismo SQLite: sesiones/pasos/alertas (7.2 y 7.3)
+    # y los maestros de demostracion (7.6). Ambos init son idempotentes.
     init_db()
-    # TODO: inicializar aqui los clientes compartidos (google-genai, DuckDB).
+    init_maestros()
     yield
 
 
@@ -57,3 +60,13 @@ app.include_router(vigia.router, dependencies=protegido)
 app.include_router(diagnosticos.router, dependencies=protegido)
 app.include_router(pasaporte.router, dependencies=protegido)
 app.include_router(maestros.router, dependencies=protegido)
+
+
+@app.get("/health", tags=["health"])
+def health_raiz() -> dict[str, str]:
+    """Sonda de vida en la raiz, sin clave y sin tocar Gemini.
+
+    Se mantiene junto a /v1/health porque es la que se usa al exponer el backend con
+    ngrok para comprobar que el tunel esta en pie (ver scripts/exponer.sh).
+    """
+    return {"status": "ok"}
