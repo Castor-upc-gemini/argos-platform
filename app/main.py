@@ -60,13 +60,3 @@ app.include_router(vigia.router, dependencies=protegido)
 app.include_router(diagnosticos.router, dependencies=protegido)
 app.include_router(pasaporte.router, dependencies=protegido)
 app.include_router(maestros.router, dependencies=protegido)
-
-
-@app.get("/health", tags=["health"])
-def health_raiz() -> dict[str, str]:
-    """Sonda de vida en la raiz, sin clave y sin tocar Gemini.
-
-    Se mantiene junto a /v1/health porque es la que se usa al exponer el backend con
-    ngrok para comprobar que el tunel esta en pie (ver scripts/exponer.sh).
-    """
-    return {"status": "ok"}
