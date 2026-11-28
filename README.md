@@ -20,8 +20,11 @@ El backend expondrá:
 ### 1. Crear y activar el entorno virtual
 
 ```bash
-python -m venv .venv
+py -m venv .venv
 ```
+
+> En Windows el lanzador es `py`. El comando `python` suele ser el stub de la
+> Microsoft Store y no crea el entorno.
 
 Activarlo:
 
@@ -46,7 +49,8 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Y completar `GEMINI_API_KEY`, `GOOGLE_CLOUD_PROJECT` y `FILE_SEARCH_STORE_ID`.
+Y completar al menos `GEMINI_API_KEY`, `GEMINI_FLASH_MODEL` y `ARGOS_API_KEY`.
+Los nombres son los de la seccion 5 del plan maestro.
 El servidor arranca aunque estén vacías.
 
 ### 4. Levantar el servidor
@@ -56,7 +60,7 @@ fastapi dev app/main.py
 ```
 
 - API: http://127.0.0.1:8000
-- Health check: http://127.0.0.1:8000/health
+- Health check: http://127.0.0.1:8000/v1/health
 - Documentación interactiva: http://127.0.0.1:8000/docs
 
 Al arrancar se crea un SQLite vacío (`argos.db`, configurable con `DATABASE_PATH`).
@@ -71,14 +75,18 @@ pytest
 
 ```
 app/
-  main.py          FastAPI, CORS y GET /health
-  config.py        settings (lee .env)
-  routers/         live, diagnostico, pasaporte, maestros (endpoints por definir)
-  agents/          orquestador + agentes diagnostico, seguridad, presupuesto, conexion
-  tools/           consultar_norma, riesgo_actividad, registrar_paso, alerta_riesgo
-  schemas/         modelos Pydantic (por definir)
-  db/init.py       crea el SQLite al arrancar
-data/              CSV del MTPE y PDFs del RNE (ver data/README.md)
+  main.py          FastAPI, CORS, montaje de /v1 y X-Argos-Key
+  config.py        settings (seccion 5 del plan maestro)
+  seguridad_api.py verificacion del header X-Argos-Key
+  routers/         health sesiones tools vigia diagnosticos pasaporte maestros
+  agents/          diagnostico_agent precios_agent prompts/
+  rag/             file_search.py ingest_normas.py  (RAG sobre el RNE)
+  data/            mtpe.py (DuckDB)  db.py (SQLite)
+  safety/          rules.py vigia.py  REGLAS EN CODIGO, seccion 4 del plan
+  schemas/         modelos Pydantic del contrato de la seccion 7
+fixtures/          respuestas que se usan con ARGOS_MOCK=1
+eval/              set de evaluacion del RAG y del vigia
+data/              CSV del MTPE y PDF del RNE (ver data/README.md, no se versiona)
 tests/
 ```
 
@@ -86,3 +94,47 @@ tests/
 
 - `main`: rama estable.
 - `develop`: rama de integración; crear ramas de feature desde aquí.
+
+## Fuentes y licencias
+
+Todos los datos que usa Argos tienen licencia explicita. **No se usa nada con
+licencia NC ni sin licencia clara** (plan seccion 10).
+
+| Fuente | Donde se usa | Licencia | Que obliga |
+| --- | --- | --- | --- |
+| Notificaciones de accidentes de trabajo mortales 2012-2024, MTPE | Tool `riesgo_estadistico` (`app/data/mtpe.py`) | **ODC-By 1.0** | Citar la fuente y no borrar sus avisos |
+| Notificaciones de enfermedades ocupacionales 2012-2024, MTPE | Dato extra de la misma tool (P1) | **ODC-By 1.0** | Idem |
+| Reglamento Nacional de Edificaciones: EM.010, IS.010, E.070 | RAG de `consultar_norma` (`app/rag/`) | Texto oficial, **sin derecho de autor** (D. Leg. 822, art. 9) | Respetar el texto literal y citar la norma |
+| ILOSTAT, OIT | Solo cifras del pitch | **CC BY 4.0** | Citar la fuente |
+
+Ambos datasets del MTPE salen de la Plataforma Nacional de Datos Abiertos. Los
+archivos no se versionan: ver `data/README.md` para las rutas que espera el codigo.
+
+### Como se cita en la respuesta de la API
+
+Cada tool devuelve su procedencia, para que la app pueda mostrarla y el modelo
+no tenga que recordarla:
+
+- `riesgo_estadistico` devuelve `fuente` y `licencia` en cada respuesta, y el
+  `periodo` se calcula leyendo el archivo, no se asume.
+- `consultar_norma` devuelve el `pasaje` **literal** del fragmento recuperado mas
+  `codigo`, `titulo`, `fuente` y `documento`. Si no hay fragmento devuelve
+  `encontrado: false`: la IA debe decir que no encontro la norma, nunca inventarla.
+
+### Datos personales
+
+No se suben a Gemini datos personales reales de terceros. Los maestros, resenas
+y precios de la demo son ficticios y van rotulados como "Dato de ejemplo" o
+"Datos de demostracion" (plan seccion 4, regla 4).
+
+### Cifras verificadas
+
+Contadas sobre el CSV del MTPE, no de memoria (regla 8 del plan):
+
+- **115 accidentes de trabajo mortales por contacto con electricidad** entre 2012
+  y 2024. Son dos etiquetas distintas del dataset para lo mismo: "CONTACTO CON
+  ELECTRICIDAD" (99) y "CONTACTO CON LA CORRIENTE ELECTRICA" (16).
+- **246 muertes por caida de personal de altura** en el mismo periodo.
+
+Lo que dice cada norma esta verificado contra el PDF oficial en
+`docs/normas_verificadas.md`.

@@ -1,0 +1,75 @@
+# Normas verificadas (T30)
+
+Lo que **de verdad dice** cada norma que tenemos, leido del PDF oficial.
+Plan regla 8: nunca citar normas de memoria. Esta es la fuente para el guion de
+la demo, para el prompt del sistema y para el set de evaluacion del RAG (T34).
+
+---
+
+## EM.010 · Instalaciones Electricas Interiores
+
+8 paginas, 11 articulos. **4 de las 8 paginas son la tabla de iluminancias.**
+
+### Hallazgo que afecta a la demo
+
+**La EM.010 NO contiene requisitos tecnicos de puesta a tierra ni seccion minima
+de cable.** Es una norma de *proyecto*: dice que hay que cumplir el **Codigo
+Nacional de Electricidad (CNE)** y define que debe contener un proyecto
+(memoria, planos, calculo de iluminacion, evaluacion de demanda).
+
+Las reglas concretas que la demo quiere citar — puesta a tierra, seccion del
+conductor, altura de tomacorrientes — viven en el **CNE - Utilizacion**, que la
+EM.010 solo referencia. Si el File Search store solo tiene EM.010, la tool
+`consultar_norma` no va a encontrar ese pasaje.
+
+### Pasajes citables que SI existen
+
+**Articulo 1 - Generalidades** (el mas util para Argos, cita literal):
+
+> "Las instalaciones electricas interiores deben ajustarse a lo establecido en
+> el Codigo Nacional de Electricidad, siendo obligatorio el cumplimiento de
+> todas sus prescripciones, especialmente las reglas de proteccion contra el
+> riesgo electrico."
+
+**Articulo 1** tambien enumera que comprende la instalacion interior, y ahi si
+aparecen los sistemas de puesta a tierra:
+
+> "En terminos generales comprende a las acometidas, los alimentadores,
+> subalimentadores, tableros, sub-tableros, circuitos derivados, sistemas de
+> proteccion y control, sistemas de medicion y registro, sistemas de puesta a
+> tierra y otros."
+
+**Articulo 2 - Alcance:** aplica a viviendas, y "en general en cualquier
+instalacion interior en todo el territorio de la Republica".
+
+**Articulo 3 + Tabla de Iluminancias:** valores en lux por ambiente. Para
+viviendas, entre otros: cocinas (areas de trabajo) 500 lux, cocinas general
+300 lux, banos general 100 lux, banos area de espejo 500 lux, dormitorios
+general 50 lux, salas general 100 lux.
+
+**Articulo 9 - Instalaciones provisionales:** deben "garantizar la seguridad de
+las personas" y retirarse al concluir la actividad.
+
+### Que hacer con esto
+
+Dos caminos, hay que elegir uno antes de T28:
+
+1. **Agregar el CNE - Utilizacion al File Search store.** Es el documento que
+   tiene las reglas que la demo quiere citar. Es mas pesado que las normas del
+   RNE pero es la fuente correcta.
+2. **Cambiar lo que cita la demo.** En vez del pasaje de puesta a tierra, citar
+   el Articulo 1: que el CNE es de cumplimiento obligatorio, "especialmente las
+   reglas de proteccion contra el riesgo electrico". Encaja con el discurso de
+   Argos y es verificable al 100% con lo que ya tenemos.
+
+El camino 2 no cuesta nada y no depende de conseguir otro PDF.
+
+---
+
+## IS.010 · Instalaciones Sanitarias para Edificaciones
+
+37 paginas. DS N 017-2012. Pendiente de leer en detalle.
+
+## E.070 · Albanileria
+
+**No descargada todavia** (parte de T27).
