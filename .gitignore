@@ -14,3 +14,6 @@ __pycache__/
 
 # Datos pesados (ver data/README.md)
 data/*.csv
+
+# Carpetas temporales que genera `adk deploy agent_engine`
+argos_agent_tmp*/

@@ -105,8 +105,27 @@ class MaterialRequeridoAgente(BaseModel):
     """Material detectado por el agente raíz antes o durante la cotización."""
 
     nombre: str
-    cantidad: int | float = Field(gt=0)
+    # `float` con `ge`, y no `int | float` con `gt`: en Vertex AI / Agent Engine la unión
+    # con `gt=0` emite la clave `gt` en el JSON Schema del agente y el despliegue falla
+    # con `extra_forbidden` (T26). `ge=0.01` deja el mismo efecto práctico (cantidad > 0)
+    # usando `minimum`, que Vertex sí acepta.
+    cantidad: float = Field(ge=0.01)
     unidad: str
+
+
+class PrecioMaterialCotizado(BaseModel):
+    """Un material con su rango de precio, extraído del informe fundamentado (T18, paso 2)."""
+
+    nombre: str
+    precio_min: float
+    precio_max: float
+
+
+class PreciosCotizados(BaseModel):
+    """Salida estructurada del extractor de precios. Sin `Field(gt=...)`: va como
+    response_schema a Gemini y su Schema no admite `exclusiveMinimum`."""
+
+    materiales: list[PrecioMaterialCotizado] = Field(default_factory=list)
 
 
 class DiagnosticoAgenteOutput(BaseModel):

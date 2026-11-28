@@ -4,6 +4,11 @@ Escenarios de demo (plan.md §8 Dev 2):
 1. `01_tomacorriente.png`: tomacorriente deteriorado sin línea a tierra.
 2. `02_tablero_practica.png`: tablero de práctica con llaves térmicas y LED (bajar llave de circuito).
 3. `03_caso_rojo_gas.png`: conexión/válvula de gas con riesgo crítico (rojo forzado por regla).
+
+Los PNG sintéticos sirven de respaldo determinista. La prueba de punta a punta de T23 usa
+las 3 fotos reales (`real_01.jpg`, `real_02.jpg`, `real_03.jpg`, créditos en el README de
+esta carpeta): `python -m eval.diagnostico_demo.probar_demo` las corre por defecto y
+`--sinteticas` cambia a los PNG generados.
 """
 
 from __future__ import annotations
@@ -115,8 +120,61 @@ def generar_fotos_demo(dest_dir: Path = DEMO_DIR) -> list[Path]:
     return [p1, p2, p3]
 
 
-def ejecutar_smoke_demo() -> list[dict]:
-    """Ejecuta las 3 fotos contra POST /v1/diagnosticos usando TestClient."""
+CASOS_REALES: tuple[tuple[str, str, str, str], ...] = (
+    (
+        "real_01.jpg",
+        "hogar",
+        "electricidad",
+        "El tomacorriente está flojo, pegado a la pared y sin cable de puesta a tierra",
+    ),
+    (
+        "real_02.jpg",
+        "maestro",
+        "electricidad",
+        "Tablero de práctica: bajar la llave térmica del circuito de tomacorrientes",
+    ),
+    (
+        "real_03.jpg",
+        "hogar",
+        "gasfiteria",
+        "Huele a gas en la unión de la válvula y la manguera del balón de GLP",
+    ),
+)
+
+CASOS_SINTETICOS: tuple[tuple[str, str, str], ...] = (
+    ("hogar", "electricidad", "El tomacorriente está flojo y no tiene cable de puesta a tierra"),
+    (
+        "maestro",
+        "electricidad",
+        "Tablero de práctica: bajar la llave térmica del circuito de tomacorrientes",
+    ),
+    ("hogar", "gasfiteria", "Huele a gas en la unión de la válvula y la manguera del balón"),
+)
+
+
+def mime_de_foto(ruta: Path) -> str:
+    """MIME aceptado por POST /v1/diagnosticos según la extensión del archivo."""
+    return "image/png" if ruta.suffix.lower() == ".png" else "image/jpeg"
+
+
+def rutas_fotos_reales(dest_dir: Path | None = None) -> list[Path]:
+    """Devuelve las 3 fotos reales de demo y falla si alguna no está descargada."""
+    base = dest_dir or DEMO_DIR
+    rutas = [base / nombre for nombre, _, _, _ in CASOS_REALES]
+    faltantes = [r.name for r in rutas if not r.exists()]
+    if faltantes:
+        raise FileNotFoundError(
+            "Faltan fotos reales de demo en eval/diagnostico_demo/: " + ", ".join(faltantes)
+        )
+    return rutas
+
+
+def ejecutar_smoke_demo(usar_reales: bool = True) -> list[dict]:
+    """Ejecuta las 3 fotos de demo contra POST /v1/diagnosticos usando TestClient.
+
+    `usar_reales=True` (por defecto) usa las fotos reales de Wikimedia Commons, que es lo
+    que pide T23; `usar_reales=False` usa los PNG sintéticos deterministas.
+    """
     from fastapi.testclient import TestClient
 
     from app.main import app
@@ -126,28 +184,19 @@ def ejecutar_smoke_demo() -> list[dict]:
         os.environ.setdefault("ARGOS_MOCK", "1")
 
     api_key = os.environ["ARGOS_API_KEY"]
-    rutas = generar_fotos_demo()
 
-    casos = [
-        (
-            rutas[0],
-            "hogar",
-            "electricidad",
-            "El tomacorriente está flojo y no tiene cable de puesta a tierra",
-        ),
-        (
-            rutas[1],
-            "maestro",
-            "electricidad",
-            "Tablero de práctica: bajar la llave térmica del circuito de tomacorrientes",
-        ),
-        (
-            rutas[2],
-            "hogar",
-            "gasfiteria",
-            "Huele a gas en la unión de la válvula y la manguera del balón",
-        ),
-    ]
+    if usar_reales:
+        rutas = rutas_fotos_reales()
+        casos = [
+            (ruta, perfil, categoria, descripcion)
+            for ruta, (_, perfil, categoria, descripcion) in zip(rutas, CASOS_REALES)
+        ]
+    else:
+        rutas = generar_fotos_demo()
+        casos = [
+            (ruta, perfil, categoria, descripcion)
+            for ruta, (perfil, categoria, descripcion) in zip(rutas, CASOS_SINTETICOS)
+        ]
 
     resultados: list[dict] = []
     with TestClient(app) as client:
@@ -155,7 +204,7 @@ def ejecutar_smoke_demo() -> list[dict]:
             resp = client.post(
                 "/v1/diagnosticos",
                 headers={"X-Argos-Key": api_key},
-                files={"media": (ruta.name, ruta.read_bytes(), "image/png")},
+                files={"media": (ruta.name, ruta.read_bytes(), mime_de_foto(ruta))},
                 data={
                     "tipo_media": "foto",
                     "perfil": perfil,
@@ -167,6 +216,7 @@ def ejecutar_smoke_demo() -> list[dict]:
             resultados.append(
                 {
                     "archivo": ruta.name,
+                    "error": body.get("error"),
                     "status_code": resp.status_code,
                     "nivel": body.get("semaforo", {}).get("nivel"),
                     "forzado_por_regla": body.get("semaforo", {}).get("forzado_por_regla"),
@@ -179,5 +229,19 @@ def ejecutar_smoke_demo() -> list[dict]:
 
 
 if __name__ == "__main__":
-    resumen = ejecutar_smoke_demo()
-    print(json.dumps(resumen, ensure_ascii=False, indent=2))
+    import sys
+
+    usar_reales = "--sinteticas" not in sys.argv
+    resumen = ejecutar_smoke_demo(usar_reales=usar_reales)
+    print(
+        json.dumps(
+            {
+                "fotos": "reales" if usar_reales else "sinteticas",
+                "modo_mock": os.environ.get("ARGOS_MOCK", "0"),
+                "modelo": os.environ.get("GEMINI_FLASH_MODEL", ""),
+                "resultados": resumen,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )

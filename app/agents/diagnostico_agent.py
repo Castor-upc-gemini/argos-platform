@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 import io
+import logging
 import os
 from pathlib import Path
 import time
@@ -20,7 +21,8 @@ from app.agents.precios_agent import (
     construir_materiales_fallback,
     cotizar_materiales_con_grounding,
 )
-from app.config import get_gemini_flash_model, settings
+from app.agents.reintentos import codigo_saturacion_gemini, config_generacion_con_reintentos
+from app.config import get_gemini_flash_model, get_gemini_flash_models, settings
 from app.db.init import listar_maestros_demo
 from app.safety.rules import aplicar_reglas_seguridad
 from app.schemas.diagnostico import (
@@ -36,6 +38,8 @@ from app.schemas.diagnostico import (
 )
 from app.tools.consultar_norma import consultar_norma as _dev3_consultar_norma
 from app.tools.riesgo_actividad import riesgo_actividad as _dev3_riesgo_actividad
+
+logger = logging.getLogger(__name__)
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 FILES_API_THRESHOLD_BYTES = 15 * 1024 * 1024  # >15 MB sube vía Files API
@@ -120,13 +124,44 @@ def tool_consultar_riesgo_estadistico(
     return respuesta if isinstance(respuesta, dict) else {"encontrado": False, "datos": None}
 
 
-def build_diagnostico_agent(model_name: str | None = None) -> LlmAgent:
-    """Construye el agente raíz ADK multimodal con salida estructurada y tools (T16, T17, T18)."""
+NOTA_MODO_BACKEND = (
+    "\n\nModo backend: en esta ejecución no tienes tools disponibles. El backend ejecuta "
+    "por su cuenta la consulta de norma, el riesgo MTPE y la cotización de precios. "
+    "No intentes llamar tools: completa `consulta_norma`, `codigo_norma`, `actividad_riesgo` "
+    "y `materiales_requeridos` en la salida estructurada."
+)
+
+
+def build_diagnostico_agent(
+    model_name: str | None = None,
+    *,
+    con_tools: bool = True,
+) -> LlmAgent:
+    """Construye el agente raíz ADK multimodal con salida estructurada y tools (T16, T17, T18).
+
+    `con_tools=False` se usa en el backend (`ejecutar_diagnostico_completo`): ahí las tools de
+    norma, riesgo y precios ya se ejecutan en código después del modelo, así que llamarlas
+    dentro del loop solo agrega turnos LLM secuenciales (y una búsqueda de precios duplicada).
+    Sin tools, el agente responde en un único turno con `output_schema`.
+    """
     modelo = (model_name or get_gemini_flash_model()).strip()
     if not modelo:
         raise ValueError("GEMINI_FLASH_MODEL no está configurado.")
 
     prompt = (PROMPTS_DIR / "diagnostico_system.txt").read_text(encoding="utf-8")
+    if not con_tools:
+        return LlmAgent(
+            name="diagnostico_agent",
+            description=(
+                "Analiza foto, video corto o audio de un problema doméstico o de obra en Perú "
+                "y emite semáforo, banderas, EPP y materiales requeridos."
+            ),
+            model=modelo,
+            instruction=prompt + NOTA_MODO_BACKEND,
+            output_schema=DiagnosticoAgenteOutput,
+            generate_content_config=config_generacion_con_reintentos(),
+        )
+
     precios_tool = build_precios_agent_tool(model_name=modelo)
 
     return LlmAgent(
@@ -143,6 +178,7 @@ def build_diagnostico_agent(model_name: str | None = None) -> LlmAgent:
             tool_consultar_riesgo_estadistico,
             precios_tool,
         ],
+        generate_content_config=config_generacion_con_reintentos(),
     )
 
 
@@ -202,7 +238,7 @@ async def _ejecutar_agente_raiz(
     if api_key and "GOOGLE_API_KEY" not in os.environ and "GEMINI_API_KEY" not in os.environ:
         os.environ["GEMINI_API_KEY"] = api_key
 
-    agent = build_diagnostico_agent(model_name=model_name)
+    agent = build_diagnostico_agent(model_name=model_name, con_tools=False)
     runner = InMemoryRunner(agent=agent, app_name="argos_diagnostico")
     session_id = f"ses_dia_{uuid.uuid4().hex[:12]}"
     user_id = f"usr_{perfil}"
@@ -263,8 +299,8 @@ async def ejecutar_diagnostico_completo(
 ) -> DiagnosticoResponse:
     """Orquesta el flujo completo de diagnóstico, normas, precios, reglas y maestros (P0 + P1)."""
     t0 = time.perf_counter()
-    modelo = get_gemini_flash_model()
-    if not modelo:
+    modelos = get_gemini_flash_models()
+    if not modelos:
         raise RuntimeError("GEMINI_FLASH_MODEL no está configurado en el entorno.")
 
     api_key = os.environ.get("GEMINI_API_KEY", settings.gemini_api_key).strip()
@@ -274,16 +310,39 @@ async def ejecutar_diagnostico_completo(
     collector = _CollectorEjecucion()
     token = _COLLECTOR_CTX.set(collector)
     try:
-        analisis = await _ejecutar_agente_raiz(
-            media_bytes=media_bytes,
-            content_type=content_type,
-            tipo_media=tipo_media,
-            perfil=perfil,
-            categoria=categoria,
-            descripcion=descripcion,
-            model_name=modelo,
-            api_key=api_key,
-        )
+        # Recorre la cadena de modelos: si el principal está saturado (429/503) sigue con
+        # el siguiente, en vez de tumbar el diagnóstico completo en plena demo.
+        analisis: DiagnosticoAgenteOutput | None = None
+        modelo_usado = modelos[0]
+        for indice, modelo in enumerate(modelos):
+            try:
+                analisis = await _ejecutar_agente_raiz(
+                    media_bytes=media_bytes,
+                    content_type=content_type,
+                    tipo_media=tipo_media,
+                    perfil=perfil,
+                    categoria=categoria,
+                    descripcion=descripcion,
+                    model_name=modelo,
+                    api_key=api_key,
+                )
+                modelo_usado = modelo
+                break
+            except Exception as exc:
+                codigo = codigo_saturacion_gemini(exc)
+                queda_respaldo = indice + 1 < len(modelos)
+                if codigo is not None and queda_respaldo:
+                    logger.warning(
+                        "Modelo %s saturado (HTTP %s); se reintenta con %s.",
+                        modelo,
+                        codigo,
+                        modelos[indice + 1],
+                    )
+                    continue
+                raise
+
+        if analisis is None:  # pragma: no cover - el bucle relanza antes de llegar aquí
+            raise RuntimeError("Ningún modelo Flash devolvió un diagnóstico.")
 
         # Si el modelo indicó una consulta de norma o actividad y aún no invocó la tool,
         # ejecutamos el adaptador en código para garantizar cobertura de RAG / MTPE.
@@ -298,7 +357,7 @@ async def ejecutar_diagnostico_completo(
         if analisis.materiales_requeridos:
             materiales, presupuesto = await cotizar_materiales_con_grounding(
                 analisis.materiales_requeridos,
-                model_name=modelo,
+                model_name=modelo_usado,
             )
         else:
             materiales, presupuesto = construir_materiales_fallback([])

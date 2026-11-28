@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 
 from app.agents.diagnostico_agent import ejecutar_diagnostico_completo
+from app.agents.reintentos import MAX_REINTENTOS, codigo_saturacion_gemini
 from app.config import get_argos_api_key, is_argos_mock
 from app.db.init import listar_maestros_demo
 from app.safety.rules import aplicar_reglas_seguridad
@@ -303,6 +304,18 @@ async def crear_diagnostico(
             descripcion=descripcion,
         )
     except Exception as exc:
+        codigo_http = codigo_saturacion_gemini(exc)
+        if codigo_http is not None:
+            # 429/503 de Gemini persistente tras MAX_REINTENTOS: error uniforme de la sección 7.
+            raise ArgosAPIError(
+                status_code=codigo_http,
+                codigo="ERROR_DIAGNOSTICO",
+                mensaje=(
+                    "Gemini está saturado o alcanzó su límite de solicitudes "
+                    f"(HTTP {codigo_http}) tras {MAX_REINTENTOS} reintentos. "
+                    "Intenta nuevamente en unos segundos."
+                ),
+            ) from exc
         raise ArgosAPIError(
             status_code=503,
             codigo="ERROR_DIAGNOSTICO",

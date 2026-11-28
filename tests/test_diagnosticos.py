@@ -9,7 +9,13 @@ import pytest
 
 from app.main import app
 from app.schemas.diagnostico import AVISO_LEGAL_OFICIAL, DiagnosticoResponse
-from eval.diagnostico_demo.probar_demo import generar_fotos_demo
+from eval.diagnostico_demo.probar_demo import (
+    CASOS_REALES,
+    ejecutar_smoke_demo,
+    generar_fotos_demo,
+    mime_de_foto,
+    rutas_fotos_reales,
+)
 
 API_KEY = "test-argos-secret-key"
 FIXTURES_DIR = Path(__file__).resolve().parents[1] / "fixtures"
@@ -173,3 +179,38 @@ def test_tres_fotos_demo_de_punta_a_punta_mock() -> None:
     assert d3.semaforo.forzado_por_regla == "gas"
     assert len(d3.maestros_sugeridos) >= 1
     assert all(m.es_ficticio is True for m in d3.maestros_sugeridos)
+
+
+def test_tres_fotos_reales_de_demo_existen_y_tienen_mime_jpeg() -> None:
+    """T23: las 3 fotos reales están descargadas y se envían como image/jpeg."""
+    rutas = rutas_fotos_reales()
+    assert [r.name for r in rutas] == [nombre for nombre, _, _, _ in CASOS_REALES]
+    for ruta in rutas:
+        assert ruta.stat().st_size > 1024
+        assert mime_de_foto(ruta) == "image/jpeg"
+
+
+def test_tres_fotos_reales_de_punta_a_punta(monkeypatch: pytest.MonkeyPatch) -> None:
+    """T23: el smoke oficial corre con las fotos reales y respeta el contrato §7.5.
+
+    Determinista: fuerza ARGOS_MOCK=1 para no depender de la cuota de Gemini. La corrida
+    contra el modelo real se hace a mano con `python -m eval.diagnostico_demo.probar_demo`.
+    """
+    monkeypatch.setenv("ARGOS_MOCK", "1")
+
+    resultados = ejecutar_smoke_demo(usar_reales=True)
+
+    assert len(resultados) == 3
+    assert [r["archivo"] for r in resultados] == [n for n, _, _, _ in CASOS_REALES]
+    for r in resultados:
+        assert r["status_code"] == 200, r
+        assert r["error"] is None
+        assert r["nivel"] in {"verde", "amarillo", "rojo"}
+        assert r["presupuesto"]["moneda"] == "PEN"
+        assert r["latencia_ms"] >= 0
+
+    # real_03.jpg es el balón de GLP: la regla de gas tiene que forzar rojo y sugerir maestros.
+    caso_gas = resultados[2]
+    assert caso_gas["nivel"] == "rojo"
+    assert caso_gas["forzado_por_regla"] == "gas"
+    assert caso_gas["maestros_sugeridos"] >= 1

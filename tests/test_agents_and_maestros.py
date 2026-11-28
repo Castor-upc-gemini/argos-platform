@@ -30,14 +30,14 @@ API_KEY = "test-argos-secret-key"
 @pytest.fixture(autouse=True)
 def _setup_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("ARGOS_API_KEY", API_KEY)
-    monkeypatch.setenv("GEMINI_FLASH_MODEL", "gemini-2.5-flash")
+    monkeypatch.setenv("GEMINI_FLASH_MODEL", "gemini-3-flash-preview")
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "test_maestros.db"))
 
 
 def test_arquitectura_agentes_adk_y_cableado_tools() -> None:
     root = diagnostico_agent.get_root_agent()
     assert root.name == "diagnostico_agent"
-    assert root.model == "gemini-2.5-flash"
+    assert root.model == "gemini-3-flash-preview"
     assert root.output_schema is DiagnosticoAgenteOutput
 
     # Verifica cableado de consultar_norma, riesgo_estadistico y AgentTool(precios_agent)
@@ -256,3 +256,128 @@ def test_get_v1_maestros_sqlite_con_datos_demostracion() -> None:
 
     assert cat_invalida.status_code == 422
     assert cat_invalida.json()["error"]["codigo"] == "PARAMETROS_INVALIDOS"
+
+
+def test_extraccion_fuente_url_con_tipos_reales_del_sdk(monkeypatch: pytest.MonkeyPatch) -> None:
+    """T18: la extracción funciona sobre los objetos reales de ADK/google-genai, no solo mocks.
+
+    El test anterior arma el evento con `SimpleNamespace`, así que pasaría incluso si el
+    nombre del atributo no coincidiera con el del SDK. Acá se usan `adk.events.Event`,
+    `types.GroundingMetadata`, `GroundingChunk` y `GroundingChunkWeb` de verdad.
+    """
+    from google.adk.events import Event
+    from google.genai import types
+
+    url = "https://www.promart.pe/producto/cinta-aislante-3m/123"
+    grounding = types.GroundingMetadata(
+        grounding_chunks=[
+            types.GroundingChunk(web=types.GroundingChunkWeb(uri=url, title="Promart"))
+        ]
+    )
+
+    # 1) El extractor entiende el tipo real del SDK.
+    assert precios_agent.extraer_urls_grounding(grounding) == [url]
+
+    # 2) Y lo encuentra en el lugar donde ADK lo publica: Event.grounding_metadata.
+    evento = Event(
+        author="precios_agent",
+        grounding_metadata=grounding,
+        content=types.Content(
+            role="model",
+            parts=[
+                types.Part.from_text(
+                    text='{"materiales": [{"nombre": "Cinta aislante", '
+                    '"precio_min": 7, "precio_max": 11}]}'
+                )
+            ],
+        ),
+    )
+    assert "grounding_metadata" in Event.model_fields
+    assert precios_agent.extraer_urls_grounding(evento.grounding_metadata) == [url]
+
+    class _FakeSessionService:
+        async def create_session(self, **kwargs) -> None:
+            return None
+
+    class _FakeRunner:
+        def __init__(self, *args, **kwargs) -> None:
+            self.session_service = _FakeSessionService()
+
+        async def run_async(self, **kwargs):
+            yield evento
+
+        async def close(self) -> None:
+            return None
+
+    precios_agent.reiniciar_cooldown_grounding()
+    monkeypatch.setattr(precios_agent, "InMemoryRunner", _FakeRunner)
+
+    materiales, presupuesto = asyncio.run(
+        precios_agent.cotizar_materiales_con_grounding(
+            [MaterialRequeridoAgente(nombre="Cinta aislante", cantidad=2, unidad="rollo")]
+        )
+    )
+
+    assert materiales[0].fuente_url == url
+    assert presupuesto.nota == precios_agent.NOTA_GROUNDING
+    assert presupuesto.min == 14
+    assert presupuesto.max == 22
+
+
+def test_segundo_intento_cuando_el_primer_turno_viene_sin_fuentes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """T18: si Gemini busca pero no adjunta `grounding_chunks`, se reintenta antes del fallback."""
+    url = "https://www.maestro.com.pe/producto/tubo-pvc/987"
+    consultas: list[str] = []
+
+    class _FakeSessionService:
+        async def create_session(self, **kwargs) -> None:
+            return None
+
+    class _FakeRunner:
+        def __init__(self, *args, **kwargs) -> None:
+            self.session_service = _FakeSessionService()
+
+        async def run_async(self, **kwargs):
+            consulta = kwargs["new_message"].parts[0].text
+            consultas.append(consulta)
+            # El primer turno trae search_entry_point pero ningún chunk.
+            grounding = (
+                SimpleNamespace(grounding_chunks=None)
+                if len(consultas) == 1
+                else SimpleNamespace(
+                    grounding_chunks=[SimpleNamespace(web=SimpleNamespace(uri=url))]
+                )
+            )
+            yield SimpleNamespace(
+                grounding_metadata=grounding,
+                content=SimpleNamespace(
+                    parts=[
+                        SimpleNamespace(
+                            text='{"materiales": [{"nombre": "Tubo PVC", '
+                            '"precio_min": 8, "precio_max": 12}]}',
+                            thought=False,
+                        )
+                    ]
+                ),
+            )
+
+        async def close(self) -> None:
+            return None
+
+    precios_agent.reiniciar_cooldown_grounding()
+    monkeypatch.setattr(precios_agent, "InMemoryRunner", _FakeRunner)
+
+    materiales, presupuesto = asyncio.run(
+        precios_agent.cotizar_materiales_con_grounding(
+            [MaterialRequeridoAgente(nombre="Tubo PVC", cantidad=1, unidad="unidad")]
+        )
+    )
+
+    assert len(consultas) == 2, "debe reintentar una sola vez"
+    assert consultas[1] == precios_agent.construir_consulta_corta(
+        [MaterialRequeridoAgente(nombre="Tubo PVC", cantidad=1, unidad="unidad")]
+    )
+    assert materiales[0].fuente_url == url
+    assert presupuesto.nota == precios_agent.NOTA_GROUNDING

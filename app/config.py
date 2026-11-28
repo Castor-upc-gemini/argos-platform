@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     argos_api_key: str = ""
     argos_mock: bool = False
 
+    # Modelos de respaldo si el principal está saturado (coma separada)
+    gemini_flash_fallback_models: str = "gemini-3-flash-preview,gemini-flash-lite-latest"
+
     # Base de datos local (SQLite)
     database_path: str = "argos.db"
 
@@ -52,6 +55,36 @@ def get_gemini_flash_model() -> str:
     if "GEMINI_FLASH_MODEL" in os.environ and os.environ["GEMINI_FLASH_MODEL"].strip():
         return os.environ["GEMINI_FLASH_MODEL"].strip()
     return settings.gemini_flash_model.strip()
+
+
+def get_gemini_live_model() -> str:
+    if "GEMINI_LIVE_MODEL" in os.environ and os.environ["GEMINI_LIVE_MODEL"].strip():
+        return os.environ["GEMINI_LIVE_MODEL"].strip()
+    return settings.gemini_live_model.strip()
+
+
+def get_gemini_flash_models() -> list[str]:
+    """Modelo Flash principal seguido de los de respaldo, sin repetidos ni vacíos.
+
+    La disponibilidad de los modelos de Gemini cambia hora a hora (un id puede devolver
+    `503 UNAVAILABLE` por alta demanda o `404` si fue retirado). El diagnóstico recorre
+    esta lista en orden y solo falla si todos están saturados.
+    """
+    candidatos = [get_gemini_flash_model()]
+
+    crudos = os.environ.get(
+        "GEMINI_FLASH_FALLBACK_MODELS",
+        settings.gemini_flash_fallback_models,
+    )
+    candidatos.extend(parte.strip() for parte in crudos.split(","))
+
+    vistos: set[str] = set()
+    modelos: list[str] = []
+    for modelo in candidatos:
+        if modelo and modelo not in vistos:
+            vistos.add(modelo)
+            modelos.append(modelo)
+    return modelos
 
 
 def get_database_path() -> str:

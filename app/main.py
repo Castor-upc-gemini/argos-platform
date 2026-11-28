@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.config import get_gemini_flash_model, get_gemini_live_model, is_argos_mock
 from app.db.init import init_db
 from app.routers import diagnostico, diagnosticos, live, maestros, pasaporte
 
@@ -43,3 +44,21 @@ app.include_router(maestros.router)
 @app.get("/health", tags=["health"])
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/v1/health", tags=["health"])
+def health_v1() -> dict[str, object]:
+    """Salud del backend con los modelos en uso (T53).
+
+    Responde el mismo contrato que la app usa en su modo mock (`ok`, `mock`, `modelos`)
+    para que `checkHealth()` no cambie de forma al apuntar al backend real. No exige
+    `X-Argos-Key`: sirve como sonda de vida al exponer el backend con ngrok.
+    """
+    return {
+        "ok": True,
+        "mock": is_argos_mock(),
+        "modelos": {
+            "flash": get_gemini_flash_model(),
+            "live": get_gemini_live_model(),
+        },
+    }

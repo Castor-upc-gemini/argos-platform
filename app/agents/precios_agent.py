@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 import re
+import time
 import unicodedata
 import uuid
 
@@ -13,10 +15,15 @@ from google.adk.runners import InMemoryRunner
 from google.adk.tools import AgentTool, google_search
 from google.genai import types
 
+from app.agents.reintentos import (
+    codigo_saturacion_gemini,
+    config_generacion_sin_reintentos,
+)
 from app.config import get_gemini_flash_model
 from app.schemas.diagnostico import (
     MaterialPresupuesto,
     MaterialRequeridoAgente,
+    PreciosCotizados,
     PresupuestoDiagnostico,
 )
 
@@ -24,6 +31,30 @@ PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 FIXTURES_DIR = Path(__file__).resolve().parents[2] / "fixtures"
 NOTA_GROUNDING = "Precios referenciales con fuente"
 NOTA_FALLBACK = "Precio de ejemplo"
+SALTO = chr(10)
+
+logger = logging.getLogger(__name__)
+
+# Cortocircuito de cuota: tras un 429 de Google Search grounding no vale la pena reintentar
+# en cada diagnóstico, porque la cuota es por clave y tarda en reponerse. Durante el
+# enfriamiento se va directo al fallback determinista de T21.
+COOLDOWN_GROUNDING_S = 600.0
+_GROUNDING_BLOQUEADO_HASTA = 0.0
+
+
+def _grounding_en_cooldown() -> bool:
+    return time.monotonic() < _GROUNDING_BLOQUEADO_HASTA
+
+
+def _marcar_grounding_sin_cuota() -> None:
+    global _GROUNDING_BLOQUEADO_HASTA
+    _GROUNDING_BLOQUEADO_HASTA = time.monotonic() + COOLDOWN_GROUNDING_S
+
+
+def reiniciar_cooldown_grounding() -> None:
+    """Reinicia el cortocircuito (uso en tests y al reintentar a mano tras reponer cuota)."""
+    global _GROUNDING_BLOQUEADO_HASTA
+    _GROUNDING_BLOQUEADO_HASTA = 0.0
 
 
 def _normalizar_texto(texto: str) -> str:
@@ -133,6 +164,116 @@ def _extraer_json_objeto(texto: str) -> dict | list | None:
         return None
 
 
+def construir_consulta_natural(requeridos: list[MaterialRequeridoAgente]) -> str:
+    """Arma la pregunta de precios en lenguaje natural para el paso fundamentado.
+
+    Medido el 28 nov 2026: si el prompt exige un bloque JSON, Gemini busca pero devuelve
+    `grounding_chunks` vacío (solo `search_entry_point`), así que el presupuesto se quedaba
+    sin `fuente_url`. Preguntando en prosa devuelve 3 fuentes reales. La estructura se saca
+    después con `extraer_precios_estructurados`.
+    """
+    items = ", ".join(f"{r.nombre} (por {r.unidad})" for r in requeridos)
+    return (
+        "¿Cuánto cuesta en soles peruanos (PEN) cada uno de estos materiales en ferreterías "
+        f"de Perú como Sodimac, Promart o Maestro? {items}. "
+        "Indica el rango de precio por unidad de cada uno y en qué comercio lo viste."
+    )
+
+
+def construir_consulta_corta(requeridos: list[MaterialRequeridoAgente]) -> str:
+    """Pregunta más corta para el segundo intento del paso 1.
+
+    Cuanto más directa es la pregunta, más fiable es que Gemini adjunte `grounding_chunks`.
+    """
+    items = ", ".join(r.nombre for r in requeridos)
+    return f"¿Cuánto cuesta {items} en soles en ferreterías de Perú?"
+
+
+def build_precios_extractor_agent(model_name: str | None = None) -> LlmAgent:
+    """Agente del paso 2: convierte el informe fundamentado en precios estructurados.
+
+    No lleva `google_search`: su única tarea es leer los números del informe del paso 1,
+    así que no necesita (ni debe) volver a buscar.
+    """
+    modelo = (model_name or get_gemini_flash_model()).strip()
+    if not modelo:
+        raise ValueError("GEMINI_FLASH_MODEL no está configurado.")
+
+    prompt = (PROMPTS_DIR / "precios_extractor_system.txt").read_text(encoding="utf-8")
+    return LlmAgent(
+        name="precios_extractor_agent",
+        description="Extrae los rangos de precio en PEN desde el informe de precios en prosa.",
+        model=modelo,
+        instruction=prompt,
+        output_schema=PreciosCotizados,
+        generate_content_config=config_generacion_sin_reintentos(),
+    )
+
+
+async def extraer_precios_estructurados(
+    informe: str,
+    requeridos: list[MaterialRequeridoAgente],
+    model_name: str | None = None,
+) -> list[dict]:
+    """Ejecuta el paso 2 y devuelve los materiales cotizados como lista de dicts."""
+    agent = build_precios_extractor_agent(model_name=model_name)
+    runner = InMemoryRunner(agent=agent, app_name="argos_precios_extractor")
+    session_id = f"ext_{uuid.uuid4().hex[:12]}"
+    user_id = "argos_backend"
+    await runner.session_service.create_session(
+        app_name="argos_precios_extractor",
+        user_id=user_id,
+        session_id=session_id,
+    )
+
+    pedido = json.dumps(
+        [{"nombre": r.nombre, "unidad": r.unidad} for r in requeridos], ensure_ascii=False
+    )
+    mensaje = types.Content(
+        role="user",
+        parts=[
+            types.Part.from_text(
+                text=(
+                    "Materiales pedidos: "
+                    + pedido
+                    + SALTO
+                    + "Informe de precios:"
+                    + SALTO
+                    + informe
+                )
+            )
+        ],
+    )
+
+    textos: list[str] = []
+    try:
+        async for event in runner.run_async(
+            user_id=user_id, session_id=session_id, new_message=mensaje
+        ):
+            if getattr(event, "output", None) is not None:
+                if isinstance(event.output, PreciosCotizados):
+                    return [m.model_dump() for m in event.output.materiales]
+                if isinstance(event.output, dict):
+                    return [
+                        m
+                        for m in event.output.get("materiales", [])
+                        if isinstance(m, dict)
+                    ]
+            if event.content and event.content.parts:
+                for part in event.content.parts:
+                    if getattr(part, "text", None) and not getattr(part, "thought", False):
+                        textos.append(part.text)
+    finally:
+        await runner.close()
+
+    parsed = _extraer_json_objeto(SALTO.join(textos))
+    if isinstance(parsed, dict) and isinstance(parsed.get("materiales"), list):
+        return [m for m in parsed["materiales"] if isinstance(m, dict)]
+    if isinstance(parsed, list):
+        return [m for m in parsed if isinstance(m, dict)]
+    return []
+
+
 def build_precios_agent(model_name: str | None = None) -> LlmAgent:
     """Construye el LlmAgent de precios con google_search como única tool (T18)."""
     modelo = (model_name or get_gemini_flash_model()).strip()
@@ -149,6 +290,7 @@ def build_precios_agent(model_name: str | None = None) -> LlmAgent:
         model=modelo,
         instruction=prompt,
         tools=[google_search],
+        generate_content_config=config_generacion_sin_reintentos(),
     )
 
 
@@ -168,60 +310,87 @@ async def cotizar_materiales_con_grounding(
     if not requeridos:
         return [], PresupuestoDiagnostico(min=0, max=0, moneda="PEN", nota=NOTA_FALLBACK)
 
+    if _grounding_en_cooldown():
+        logger.warning(
+            "Google Search grounding sin cuota (429 reciente); se usa fallback demo sin consultar."
+        )
+        return construir_materiales_fallback(requeridos)
+
     try:
         agent = build_precios_agent(model_name=model_name)
-        runner = InMemoryRunner(agent=agent, app_name="argos_precios")
-        session_id = f"pre_{uuid.uuid4().hex[:12]}"
-        user_id = "argos_backend"
-        await runner.session_service.create_session(
-            app_name="argos_precios",
-            user_id=user_id,
-            session_id=session_id,
-        )
 
-        consulta = json.dumps(
-            [{"nombre": r.nombre, "unidad": r.unidad} for r in requeridos],
-            ensure_ascii=False,
-        )
-        mensaje = types.Content(
-            role="user",
-            parts=[
-                types.Part.from_text(
-                    text=f"Cotiza precios unitarios en PEN en Perú para: {consulta}"
-                )
-            ],
-        )
-
-        textos: list[str] = []
-        urls_grounding: list[str] = []
-        try:
-            async for event in runner.run_async(
+        async def _consultar(consulta: str) -> tuple[list[str], list[str]]:
+            """Un turno del paso 1: devuelve (textos, urls de grounding)."""
+            runner = InMemoryRunner(agent=agent, app_name="argos_precios")
+            session_id = f"pre_{uuid.uuid4().hex[:12]}"
+            user_id = "argos_backend"
+            await runner.session_service.create_session(
+                app_name="argos_precios",
                 user_id=user_id,
                 session_id=session_id,
-                new_message=mensaje,
-            ):
-                if getattr(event, "grounding_metadata", None) is not None:
-                    for u in extraer_urls_grounding(event.grounding_metadata):
-                        if u not in urls_grounding:
-                            urls_grounding.append(u)
-                if event.content and event.content.parts:
-                    for part in event.content.parts:
-                        if getattr(part, "text", None) and not getattr(part, "thought", False):
-                            textos.append(part.text)
-        finally:
-            await runner.close()
+            )
+            mensaje = types.Content(
+                role="user", parts=[types.Part.from_text(text=consulta)]
+            )
+
+            textos_turno: list[str] = []
+            urls_turno: list[str] = []
+            try:
+                async for event in runner.run_async(
+                    user_id=user_id,
+                    session_id=session_id,
+                    new_message=mensaje,
+                ):
+                    if getattr(event, "grounding_metadata", None) is not None:
+                        for u in extraer_urls_grounding(event.grounding_metadata):
+                            if u not in urls_turno:
+                                urls_turno.append(u)
+                    if event.content and event.content.parts:
+                        for part in event.content.parts:
+                            if getattr(part, "text", None) and not getattr(
+                                part, "thought", False
+                            ):
+                                textos_turno.append(part.text)
+            finally:
+                await runner.close()
+            return textos_turno, urls_turno
+
+        textos, urls_grounding = await _consultar(construir_consulta_natural(requeridos))
 
         if not urls_grounding:
+            # Gemini a veces busca y devuelve `grounding_chunks` vacío (solo
+            # `search_entry_point`). Un segundo intento con la pregunta corta suele traer
+            # las fuentes; si tampoco, manda el fallback de T21.
+            logger.warning(
+                "precios_agent sin grounding_chunks; segundo intento con consulta corta."
+            )
+            textos_retry, urls_grounding = await _consultar(
+                construir_consulta_corta(requeridos)
+            )
+            if textos_retry:
+                textos = textos_retry
+
+        if not urls_grounding:
+            logger.warning("precios_agent sin grounding_metadata; se usa fallback demo.")
             return construir_materiales_fallback(requeridos)
 
-        parsed = _extraer_json_objeto("\n".join(textos))
+        informe = SALTO.join(textos)
+        parsed = _extraer_json_objeto(informe)
         items_cotizados: list[dict] = []
         if isinstance(parsed, dict) and isinstance(parsed.get("materiales"), list):
             items_cotizados = [x for x in parsed["materiales"] if isinstance(x, dict)]
         elif isinstance(parsed, list):
             items_cotizados = [x for x in parsed if isinstance(x, dict)]
 
+        if not items_cotizados and informe.strip():
+            # Camino normal: el paso 1 responde en prosa para no perder el grounding, así que
+            # los números se estructuran en un segundo turno sin búsqueda (T18).
+            items_cotizados = await extraer_precios_estructurados(
+                informe, requeridos, model_name=model_name
+            )
+
         if not items_cotizados:
+            logger.warning("precios_agent no devolvió precios utilizables; se usa fallback demo.")
             return construir_materiales_fallback(requeridos)
 
         fuente_principal = urls_grounding[0]
@@ -275,5 +444,17 @@ async def cotizar_materiales_con_grounding(
 
         nota = NOTA_FALLBACK if usaron_fallback_alguno else NOTA_GROUNDING
         return materiales_salida, calcular_presupuesto(materiales_salida, nota=nota)
-    except Exception:
+    except Exception as exc:
+        # Ante 429/503 u otro fallo se mantiene la regla T21: precios de ejemplo sin URL.
+        # Se registra la causa para no ocultarla.
+        if codigo_saturacion_gemini(exc) == 429:
+            _marcar_grounding_sin_cuota()
+            logger.warning(
+                "precios_agent sin cuota de grounding (429); fallback demo y cortocircuito %.0f s.",
+                COOLDOWN_GROUNDING_S,
+            )
+        else:
+            logger.warning(
+                "precios_agent falló (%s: %s); se usa fallback demo.", type(exc).__name__, exc
+            )
         return construir_materiales_fallback(requeridos)
