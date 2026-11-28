@@ -59,6 +59,10 @@ Cada descarga del portal trae tres archivos: el CSV, el diccionario de datos
 
 ## Pendiente
 
+- Anotar la URL de descarga de EM.010 e IS.010 y revisar su vigencia: hay una
+  EM.010 actualizada por la RM 083-2019-VIVIENDA y una modificatoria de IS.010
+  (RM 0107-2025-VIVIENDA, dotaciones de agua fria). Detalle en
+  `docs/normas_verificadas.md`, seccion "Vigencia de EM.010 e IS.010".
 - Queda por confirmar la edición de E.070 contra el RNE compilado del MVCS, que
   bloquea descargas automáticas y hay que abrir en un navegador. Ver
   `docs/normas_verificadas.md`.

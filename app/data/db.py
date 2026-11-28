@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS sesiones (
     tarea         TEXT,
     creada_en     TEXT NOT NULL,
     cerrada_en    TEXT,
-    resumen       TEXT
+    resumen       TEXT,
+    maestro_id    TEXT
 );
 
 CREATE TABLE IF NOT EXISTS pasos (
@@ -85,8 +86,23 @@ def init_db(db_path: str | None = None) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(path)) as con:
         con.executescript(ESQUEMA)
+        _migrar(con)
         con.commit()
     return path
+
+
+def _migrar(con: sqlite3.Connection) -> None:
+    """Agrega a un argos.db viejo las columnas que el esquema gano despues.
+
+    CREATE TABLE IF NOT EXISTS no toca una tabla que ya existe, asi que sin esto
+    un SQLite creado antes de T36 se quedaria sin sesiones.maestro_id.
+    """
+    columnas = {fila[1] for fila in con.execute("PRAGMA table_info(sesiones)")}
+    if "maestro_id" not in columnas:
+        con.execute("ALTER TABLE sesiones ADD COLUMN maestro_id TEXT")
+    con.execute(
+        "CREATE INDEX IF NOT EXISTS idx_sesiones_maestro ON sesiones(maestro_id, cerrada_en)"
+    )
 
 
 @contextmanager

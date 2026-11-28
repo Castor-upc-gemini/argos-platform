@@ -72,7 +72,33 @@ El camino 2 no cuesta nada y no depende de conseguir otro PDF.
 
 ## E.070 · Albanileria
 
-**No descargada todavia** (parte de T27).
+Descargada y cargada al store (T27). Procedencia y por que es la vigente: ver
+[E.070 Albanileria: procedencia](#e070-albanileria-procedencia-t27) mas abajo.
+
+---
+
+## Vigencia de EM.010 e IS.010 (T27)
+
+E.070 tiene su procedencia anotada; EM.010 e IS.010 no. Al buscar de donde
+salen aparecieron dos modificatorias que **hay que contrastar con nuestros PDF**
+antes de citar cifras en la demo. Son pistas de busqueda, no se leyeron los
+textos completos (gob.pe y El Peruano devuelven HTTP 418 a las descargas
+automaticas, igual que el RNE compilado):
+
+| Norma | Copia encontrada en gob.pe | Modificatoria posterior |
+|---|---|---|
+| EM.010 | Municipalidad de Santa Maria del Mar, coleccion RNE, PDF de ~242 KB fechado jul. 2016: `gob.pe/institucion/munisantamariadelmar/informes-publicaciones/2619718-em-010-instalaciones-electricas-interiores` | **RM 083-2019-VIVIENDA** aprueba una EM.010 actualizada. Si nuestro PDF de 8 paginas es la de 2006, el Articulo 1 citado arriba puede haber cambiado de redaccion. |
+| IS.010 | Misma coleccion, PDF de ~567 KB fechado jul. 2016: `gob.pe/institucion/munisantamariadelmar/informes-publicaciones/2619716-is-010-instalaciones-sanitarias-para-edificaciones-ds-n-017-2012` | **RM 0107-2025-VIVIENDA** (11/04/2025) modifica el literal a) del numeral 2.2 *Dotaciones* (capitulo 2, Agua Fria). Las dotaciones del PDF de 2012 **no son las vigentes**: no citarlas en la demo sin la modificatoria. |
+
+Lo que falta, y lo tiene que hacer una persona en un navegador:
+
+1. Confirmar que nuestros `data/rne/EM.010_*.pdf` e `IS.010_*.pdf` son los de
+   esas paginas (o anotar de donde salieron) y llevar la URL a `data/README.md`.
+2. Bajar la EM.010 de la RM 083-2019-VIVIENDA y compararla con la nuestra. Si
+   cambia, reemplazar el PDF y correr `py -m app.rag.ingest_normas` (es
+   idempotente por codigo de norma).
+3. Para IS.010: o se agrega la RM 0107-2025 al store, o la demo no cita
+   dotaciones de agua fria.
 
 ---
 

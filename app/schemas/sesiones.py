@@ -11,6 +11,9 @@ class CrearSesionRequest(BaseModel):
     perfil: str = Field(default="maestro", max_length=40)
     fuente_camara: str | None = Field(default=None, max_length=40)
     tarea: str | None = Field(default=None, max_length=300)
+    # A quien se le anota la sesion en el Pasaporte (T36). La app de la demo
+    # todavia no lo manda: si falta y el perfil es "maestro", va al maestro demo.
+    maestro_id: str | None = Field(default=None, max_length=60)
 
 
 class ConfigLive(BaseModel):

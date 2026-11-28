@@ -24,6 +24,7 @@ from app.schemas.sesiones import (
     CerrarSesionResponse,
     PasoResumen,
 )
+from app.data.pasaporte import maestro_de_la_sesion
 from app.safety.vigia import reiniciar_enfriamiento
 
 router = APIRouter(prefix="/v1/sesiones", tags=["sesiones"])
@@ -45,11 +46,19 @@ def _no_encontrada(sesion_id: str) -> HTTPException:
 def crear_sesion(peticion: CrearSesionRequest) -> CrearSesionResponse:
     """Crea la sesion y devuelve todo lo que la app necesita para abrir el Live."""
     sesion_id = nuevo_id("ses")
+    maestro_id = maestro_de_la_sesion(peticion.perfil, peticion.maestro_id)
     with conexion() as con:
         con.execute(
-            "INSERT INTO sesiones (id, perfil, fuente_camara, tarea, creada_en)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (sesion_id, peticion.perfil, peticion.fuente_camara, peticion.tarea, ahora_iso()),
+            "INSERT INTO sesiones (id, perfil, fuente_camara, tarea, creada_en, maestro_id)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                sesion_id,
+                peticion.perfil,
+                peticion.fuente_camara,
+                peticion.tarea,
+                ahora_iso(),
+                maestro_id,
+            ),
         )
     return CrearSesionResponse(
         sesion_id=sesion_id,
