@@ -135,7 +135,6 @@ fastapi dev app/main.py
 
 - API: http://127.0.0.1:8000
 - Health del contrato de la app: http://127.0.0.1:8000/v1/health (`{ "ok": true, "mock": false, "modelos": { "flash": ..., "live": ... } }`, sin `X-Argos-Key`)
-- Sonda de vida del túnel: http://127.0.0.1:8000/health
 - Documentación interactiva: http://127.0.0.1:8000/docs
 
 Al arrancar se inicializa `argos.db` en SQLite (configurable con `DATABASE_PATH`) y se siembran los maestros ficticios rotulados como datos de demostración.

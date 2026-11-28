@@ -15,15 +15,6 @@ def test_health_responde_con_el_contrato_de_la_seccion_7_1():
     assert set(cuerpo["modelos"]) == {"flash", "live"}
 
 
-def test_health_en_la_raiz_responde_200():
-    """Sonda de vida del tunel de ngrok (scripts/exponer.sh)."""
-    with TestClient(app) as client:
-        response = client.get("/health")
-
-    assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
-
-
 def test_v1_health_devuelve_ok_y_los_modelos_en_uso(monkeypatch: pytest.MonkeyPatch) -> None:
     """T53: GET /v1/health responde ok con los modelos en uso y sin exigir X-Argos-Key."""
     monkeypatch.setenv("GEMINI_FLASH_MODEL", "gemini-3-flash-preview")
