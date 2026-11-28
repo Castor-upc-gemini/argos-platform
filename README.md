@@ -353,23 +353,25 @@ bash scripts/exponer.sh
 ```
 
 Levanta uvicorn en el puerto 8000, abre el tunel de ngrok, comprueba
-`/v1/health` por dentro y por fuera, e imprime la URL publica que hay que poner
-en `API_BASE_URL` de la app Flutter.
+`/v1/health` por dentro y por fuera (y avisa si los modelos salen vacios),
+prueba una ruta protegida con la `ARGOS_API_KEY` del `.env`, e imprime la URL
+publica y el `flutter run` completo para la app:
+
+```bash
+flutter run \
+  --dart-define=API_BASE_URL=https://<subdominio>.ngrok-free.dev \
+  --dart-define=ARGOS_API_KEY=<la misma del .env> \
+  --dart-define=USE_MOCK=false
+```
+
+`API_BASE_URL` va **sin** `/v1`: la app lo agrega sola. Si no se pasa
+`ARGOS_API_KEY`, la app usa su valor por defecto y el backend responde 401.
+Requiere ngrok con authtoken (`ngrok config add-authtoken <token>`).
 
 > La URL cambia en cada arranque con el plan gratuito de ngrok, asi que esto se
 > corre **una sola vez el dia de la demo** y recien ahi se fija en la app.
 > El panel con el trafico queda en http://127.0.0.1:4040
 
-## Medir el RAG
-
-```bash
-py -m eval.evaluar_rag
-```
-
-Corre las 18 preguntas de `eval/normas_preguntas.jsonl` contra el File Search
-store y comprueba que cada una traiga el pasaje de la norma esperada, y que las
-preguntas que no son de normas no traigan nada. Resultados y limitaciones
-conocidas en `docs/normas_verificadas.md`.
 ## Pasaporte del Maestro
 
 `GET /v1/pasaporte/{maestro_id}` arma el portafolio con las sesiones **cerradas**
@@ -382,3 +384,13 @@ preparacion para certificacion MTPE"* y el aviso de que no es evidencia oficial.
   perfil `hogar` no entran a ningun pasaporte.
 - `mae_demo` (el id que pide la app por defecto) es alias de `mae_demo_elec_01`.
 
+## Medir el RAG
+
+```bash
+py -m eval.evaluar_rag
+```
+
+Corre las 18 preguntas de `eval/normas_preguntas.jsonl` contra el File Search
+store y comprueba que cada una traiga el pasaje de la norma esperada, y que las
+preguntas que no son de normas no traigan nada. Resultados y limitaciones
+conocidas en `docs/normas_verificadas.md`.
