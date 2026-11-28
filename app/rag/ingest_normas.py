@@ -89,6 +89,21 @@ def documentos_ya_subidos(c: genai.Client, store) -> set[str]:
         return set()
 
 
+def codigos_ya_subidos(c: genai.Client, store) -> set[str]:
+    """Que normas hay ya en el store, por su codigo y no por el nombre del archivo.
+
+    Comparar nombres de archivo era fragil: el mismo EM.010 puede llamarse
+    'EM.010 Instalaciones Electricas.pdf' en una maquina y
+    'EM.010_Instalaciones_Electricas_Interiores.pdf' en otra, y el script
+    intentaba subirlo de nuevo. Lo que no se puede duplicar es la norma.
+    """
+    return {
+        codigo
+        for nombre in documentos_ya_subidos(c, store)
+        if (codigo := codigo_de_nombre(nombre)) is not None
+    }
+
+
 def main(recrear: bool = False) -> None:
     carpeta = Path(settings.rne_pdf_dir)
     pdfs = sorted(carpeta.glob("*.pdf"))
@@ -100,16 +115,24 @@ def main(recrear: bool = False) -> None:
     c = cliente()
     print("File Search store:")
     store = obtener_store(c, recrear)
-    ya = documentos_ya_subidos(c, store)
+    ya = codigos_ya_subidos(c, store)
 
     print(f"\nPDF encontrados en {carpeta}: {len(pdfs)}")
     for pdf in pdfs:
         codigo = codigo_de(pdf)
         if codigo is None:
             print(f"  ? {pdf.name}: no reconozco la norma, lo salto")
+            print("    (el nombre del archivo tiene que empezar con EM.010, IS.010 o E.070)")
             continue
-        if pdf.name in ya:
-            print(f"  = {codigo}: ya estaba subido")
+        if codigo in ya:
+            print(f"  = {codigo}: ya estaba subido, lo salto")
+            continue
+        # El nombre del archivo viaja en una cabecera HTTP: con tildes revienta
+        # con UnicodeEncodeError a media subida. Mejor decirlo que estrellarse.
+        if not pdf.name.isascii():
+            print(f"  ! {codigo}: el nombre '{pdf.name}' tiene tildes o caracteres raros.")
+            print("    Renombralo sin tildes ni espacios antes de subirlo, por ejemplo:")
+            print(f"    {codigo}_{NORMAS[codigo]['titulo'].replace(' ', '_')}.pdf")
             continue
         meta = NORMAS[codigo]
         print(f"  + {codigo}: subiendo {pdf.name} ({pdf.stat().st_size // 1024} KB)...")
