@@ -79,6 +79,18 @@ contra la clave del equipo ese día:
 | `gemini-3.8-flash`, `3.7`, `3.6`, `3.5`, `3.1-flash-lite`, `gemini-flash-latest` | ⚠️ `503 UNAVAILABLE` (alta demanda) |
 | `gemini-2.5-flash` | ❌ `404`: retirado de la API |
 
+**Modelos Live** (los que acepta `bidiGenerateContent`; probados abriendo una sesión real
+con las 4 declaraciones de tools del Modo en Vivo y un frame de cámara):
+
+| Modelo | Resultado |
+| --- | --- |
+| `gemini-3.1-flash-live-preview` | ✅ primer audio en **4,7 s**; es el valor del `.env` |
+| `gemini-3.8-live` | ✅ funciona, pero 9,0 s al primer audio |
+| `gemini-2.5-flash-native-audio-latest` | ✅ funciona (audio nativo) |
+
+Los tres exigen `response_modalities: ["AUDIO"]`: con `TEXT` cierran la sesión con
+`1007 ... combination of response modalities (TEXT) is not supported`.
+
 **Respaldo automático:** `POST /v1/diagnosticos` recorre `GEMINI_FLASH_MODEL` y luego los
 de `GEMINI_FLASH_FALLBACK_MODELS` (por defecto `gemini-3-flash-preview,gemini-flash-lite-latest`).
 Si el principal devuelve 429/503, el diagnóstico sigue con el siguiente en vez de caerse, y
@@ -216,8 +228,13 @@ Ya integradas con las implementaciones reales:
 
 | Tool | Implementación | Qué hace falta para que responda |
 | --- | --- | --- |
-| `consultar_norma` | `app/rag/file_search.py` | `FILE_SEARCH_STORE` en el `.env`. Lo imprime `python -m app.rag.ingest_normas`, que sube los PDF de `data/rne/` |
+| `consultar_norma` | `app/rag/file_search.py` | `FILE_SEARCH_STORE` en el `.env`. El store del equipo ya está creado: `fileSearchStores/argosnormasrne-knln90jvzot7`, con EM.010 e IS.010 activos. Para rearmarlo: `python -m app.rag.ingest_normas` |
 | `riesgo_estadistico` | `app/data/mtpe.py` | Los CSV del MTPE en `data/mtpe/` (ver `data/README.md`) |
+
+Verificado de punta a punta el 28 nov 2026 con una foto real (`POST /v1/diagnosticos`,
+`ARGOS_MOCK=0`): la respuesta trae **5 pasajes literales de EM.010** y **165 accidentes
+mortales 2012-2024** con su fuente y licencia, en 28,4 s. Falta `E.070 Albañilería` en
+`data/rne/` (T27), así que las consultas de albañilería todavía no tienen pasaje.
 
 El agente resuelve cada tool al llamarla y les pasa `codigo_norma` y `sector` como
 parámetros propios. Si falta el store o faltan los CSV, la tool devuelve
