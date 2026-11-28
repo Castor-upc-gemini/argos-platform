@@ -71,3 +71,30 @@ class ConsultarNormaResponse(BaseModel):
     encontrado: bool
     resultados: list[ResultadoNorma]
     latencia_ms: int
+
+
+class RegistrarPasoRequest(BaseModel):
+    sesion_id: str = Field(max_length=64)
+    numero: int = Field(ge=1, le=999)
+    descripcion: str = Field(min_length=1, max_length=500)
+    norma_codigo: str | None = Field(default=None, max_length=32)
+    # El plan lo declara opcional; hoy no se guarda la imagen, solo se acepta el
+    # campo para no romper a la app si lo manda.
+    frame_jpeg_base64: str | None = None
+
+
+class RegistrarPasoResponse(BaseModel):
+    ok: bool
+    paso_id: str
+
+
+class LanzarAlertaRequest(BaseModel):
+    sesion_id: str = Field(max_length=64)
+    nivel: str = Field(default="ALTO", max_length=16)
+    motivo: str = Field(min_length=1, max_length=500)
+    origen: str = Field(default="modelo", max_length=16)
+
+
+class LanzarAlertaResponse(BaseModel):
+    ok: bool
+    alerta_id: str
