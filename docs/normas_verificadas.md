@@ -73,3 +73,21 @@ El camino 2 no cuesta nada y no depende de conseguir otro PDF.
 ## E.070 · Albanileria
 
 **No descargada todavia** (parte de T27).
+
+---
+
+## Medicion del RAG (T34)
+
+Corrido con `py -m eval.evaluar_rag` contra el store real.
+
+**18/18 aciertos (100%)**, latencia media ~6 s por consulta (minimo 4,4 s,
+maximo 10 s con el modelo `gemini-3.8-flash` y `thinking_budget=0`).
+
+- 10 preguntas de EM.010: todas devuelven pasajes de EM.010 con el dato buscado.
+- 5 preguntas de IS.010: idem.
+- 2 negativas ("precio del dolar", "campeonato peruano"): no traen nada, que es
+  lo correcto. El RAG dice que no sabe en vez de inventar.
+- 1 caso de limitacion (`lim01`): preguntando por la seccion minima del
+  conductor **no trae nada**. Esto confirma de forma empirica lo que dice la
+  seccion de arriba: ese requisito no esta en el RNE, esta en el CNE. Si algun
+  dia se sube el CNE al store, ese caso debe pasar a esperar resultado.

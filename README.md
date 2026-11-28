@@ -138,3 +138,28 @@ Contadas sobre el CSV del MTPE, no de memoria (regla 8 del plan):
 
 Lo que dice cada norma esta verificado contra el PDF oficial en
 `docs/normas_verificadas.md`.
+
+## Exponer el backend para la demo
+
+```bash
+bash scripts/exponer.sh
+```
+
+Levanta uvicorn en el puerto 8000, abre el tunel de ngrok, comprueba
+`/v1/health` por dentro y por fuera, e imprime la URL publica que hay que poner
+en `API_BASE_URL` de la app Flutter.
+
+> La URL cambia en cada arranque con el plan gratuito de ngrok, asi que esto se
+> corre **una sola vez el dia de la demo** y recien ahi se fija en la app.
+> El panel con el trafico queda en http://127.0.0.1:4040
+
+## Medir el RAG
+
+```bash
+py -m eval.evaluar_rag
+```
+
+Corre las 18 preguntas de `eval/normas_preguntas.jsonl` contra el File Search
+store y comprueba que cada una traiga el pasaje de la norma esperada, y que las
+preguntas que no son de normas no traigan nada. Resultados y limitaciones
+conocidas en `docs/normas_verificadas.md`.
