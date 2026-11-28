@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+import importlib
+import inspect
 import io
 import logging
 import os
@@ -36,10 +39,43 @@ from app.schemas.diagnostico import (
     RiesgoEstadistico,
     TipoMedia,
 )
-from app.tools.consultar_norma import consultar_norma as _dev3_consultar_norma
-from app.tools.riesgo_actividad import riesgo_actividad as _dev3_riesgo_actividad
-
 logger = logging.getLogger(__name__)
+
+# T17: la implementación real de estas dos tools es de Dev 3, y su ubicación cambia entre
+# ramas. En `feature/dev2-tablero` son los stubs de `app/tools/`; en
+# `feature/dev3-datos-rag` viven en `app/rag/file_search.py` (File Search del RNE) y
+# `app/data/mtpe.py` (DuckDB sobre el CSV del MTPE), con el mismo contrato de respuesta.
+# Se resuelven al llamar, probando primero la implementación real, para que el cableado
+# siga funcionando antes y después de la integración sin tocar este archivo.
+CANDIDATAS_CONSULTAR_NORMA: tuple[tuple[str, str], ...] = (
+    ("app.rag.file_search", "consultar_norma"),
+    ("app.tools.consultar_norma", "consultar_norma"),
+)
+CANDIDATAS_RIESGO: tuple[tuple[str, str], ...] = (
+    ("app.data.mtpe", "riesgo_estadistico"),
+    ("app.tools.riesgo_actividad", "riesgo_actividad"),
+)
+
+
+def _resolver_tool(candidatas: tuple[tuple[str, str], ...]) -> Callable[..., dict] | None:
+    """Devuelve la primera implementación disponible entre las rutas candidatas."""
+    for modulo, funcion in candidatas:
+        try:
+            mod = importlib.import_module(modulo)
+        except ImportError:
+            continue
+        fn = getattr(mod, funcion, None)
+        if callable(fn):
+            return fn
+    return None
+
+
+def _acepta(fn: Callable[..., object], parametro: str) -> bool:
+    """True si `fn` declara ese parámetro (las firmas difieren entre ramas)."""
+    try:
+        return parametro in inspect.signature(fn).parameters
+    except (TypeError, ValueError):  # pragma: no cover - builtins sin firma
+        return False
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 FILES_API_THRESHOLD_BYTES = 15 * 1024 * 1024  # >15 MB sube vía Files API
@@ -59,19 +95,29 @@ _COLLECTOR_CTX: ContextVar[_CollectorEjecucion | None] = ContextVar(
 def tool_consultar_norma(consulta: str, codigo_norma: str | None = None) -> dict:
     """Consulta el RNE (EM.010, IS.010, E.070) y devuelve pasajes literales con fuente.
 
-    Usa la implementación de Dev 3 (`app/tools/consultar_norma.py`); mientras lance
-    `NotImplementedError` (pendiente T29), devuelve un stub seguro `encontrado: False`
+    Usa la implementación de Dev 3 (T29). Si todavía es el stub que lanza
+    `NotImplementedError`, o si falla la consulta al store, devuelve `encontrado: False`
     para no inventar normas nunca.
     """
-    pregunta = f"[{codigo_norma}] {consulta}".strip() if codigo_norma else consulta
+    sin_resultado = {"encontrado": False, "resultados": [], "latencia_ms": 0}
+    fn = _resolver_tool(CANDIDATAS_CONSULTAR_NORMA)
+    if fn is None:
+        logger.warning("consultar_norma no está disponible en esta rama.")
+        return sin_resultado
+
     try:
-        respuesta = _dev3_consultar_norma(pregunta)
+        if _acepta(fn, "codigo_norma"):
+            respuesta = fn(consulta, codigo_norma=codigo_norma)
+        else:
+            pregunta = f"[{codigo_norma}] {consulta}".strip() if codigo_norma else consulta
+            respuesta = fn(pregunta)
     except NotImplementedError:
-        return {
-            "encontrado": False,
-            "resultados": [],
-            "latencia_ms": 0,
-        }
+        return sin_resultado
+    except Exception as exc:
+        # Un store mal configurado o sin red no puede tumbar el diagnóstico: se responde
+        # sin norma citada, que es lo seguro.
+        logger.warning("consultar_norma falló (%s: %s).", type(exc).__name__, exc)
+        return sin_resultado
 
     collector = _COLLECTOR_CTX.get()
     if isinstance(respuesta, dict) and respuesta.get("encontrado") and collector is not None:
@@ -100,18 +146,27 @@ def tool_consultar_riesgo_estadistico(
 ) -> dict:
     """Consulta accidentes mortales reportados al MTPE para una actividad u oficio.
 
-    Usa la implementación de Dev 3 (`app/tools/riesgo_actividad.py`); mientras lance
-    `NotImplementedError` (pendiente T32), devuelve un stub `encontrado: False`
+    Usa la implementación de Dev 3 (T32). Si todavía es el stub que lanza
+    `NotImplementedError`, o si no hay datos del MTPE, devuelve `encontrado: False`
     sin inventar cifras.
     """
-    consulta = f"{actividad} ({sector})" if sector else actividad
+    sin_resultado = {"encontrado": False, "datos": None}
+    fn = _resolver_tool(CANDIDATAS_RIESGO)
+    if fn is None:
+        logger.warning("riesgo_estadistico no está disponible en esta rama.")
+        return sin_resultado
+
     try:
-        respuesta = _dev3_riesgo_actividad(consulta)
+        if _acepta(fn, "sector"):
+            respuesta = fn(actividad, sector=sector)
+        else:
+            consulta = f"{actividad} ({sector})" if sector else actividad
+            respuesta = fn(consulta)
     except NotImplementedError:
-        return {
-            "encontrado": False,
-            "datos": None,
-        }
+        return sin_resultado
+    except Exception as exc:
+        logger.warning("riesgo_estadistico falló (%s: %s).", type(exc).__name__, exc)
+        return sin_resultado
 
     collector = _COLLECTOR_CTX.get()
     if isinstance(respuesta, dict) and collector is not None:

@@ -184,12 +184,27 @@ app/
     diagnostico.py           Modelos Pydantic del contrato §7 y §7.5
     maestros.py              Modelo Pydantic del contrato §7.6
   tools/                     consultar_norma, riesgo_actividad, registrar_paso, alerta_riesgo
+  agents/reintentos.py       Politica de reintentos 429/503 y cadena de modelos
   db/init.py                 Inicialización de SQLite y semilla de maestros ficticios
+argos_agent/                 Paquete de despliegue en Agent Engine (root_agent + verificador)
 fixtures/                    diagnostico_amarillo.json, diagnostico_rojo.json, precios_demo.json
-eval/diagnostico_demo/       3 fotos de demo (tomacorriente, tablero, gas) + script E2E
-data/                        CSV del MTPE y PDFs del RNE (excluidos si pesan mucho)
-tests/                       Suite pytest (reglas, endpoints, agentes ADK, maestros, health)
+eval/diagnostico_demo/       3 fotos sintéticas + 3 fotos reales de demo y script E2E
+data/                        CSV del MTPE y PDFs del RNE (no versionados)
+tests/                       Suite pytest: 36 tests (reglas, endpoints, agentes ADK, maestros, health)
 ```
+
+### Estado de las tools de norma y riesgo
+
+`app/tools/consultar_norma.py` y `app/tools/riesgo_actividad.py` son **stubs** en esta
+rama: lanzan `NotImplementedError` y el agente responde `encontrado: false`, nunca una
+norma inventada. Las implementaciones reales (File Search del RNE y DuckDB sobre el CSV
+del MTPE) están en `feature/dev3-datos-rag`, en `app/rag/file_search.py` y
+`app/data/mtpe.py`.
+
+El cableado del agente resuelve la tool al llamarla y prueba primero la ruta de dev3, así
+que al integrar las dos ramas `normas` y `riesgo_estadistico` se llenan sin tocar
+`diagnostico_agent.py`. Hasta entonces, una respuesta real sale con `normas: []` y
+`riesgo_estadistico: null`.
 
 ---
 

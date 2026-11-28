@@ -152,10 +152,9 @@ def test_orquestacion_adk_e2e_con_pasaje_literal_reglas_y_maestros(
         "Artículo 3.3.- Las instalaciones eléctricas en edificaciones están reguladas por "
         "el Código Nacional de Electricidad - Utilización."
     )
-    monkeypatch.setattr(
-        diagnostico_agent,
-        "_dev3_consultar_norma",
-        lambda pregunta: {
+    def _consultar_norma_de_dev3(consulta: str, codigo_norma: str | None = None) -> dict:
+        """Misma firma y contrato que `app.rag.file_search.consultar_norma` en dev3."""
+        return {
             "encontrado": True,
             "resultados": [
                 {
@@ -166,7 +165,16 @@ def test_orquestacion_adk_e2e_con_pasaje_literal_reglas_y_maestros(
                 }
             ],
             "latencia_ms": 120,
-        },
+        }
+
+    monkeypatch.setattr(
+        diagnostico_agent,
+        "_resolver_tool",
+        lambda candidatas: (
+            _consultar_norma_de_dev3
+            if candidatas is diagnostico_agent.CANDIDATAS_CONSULTAR_NORMA
+            else None
+        ),
     )
 
     # Simulamos el turno del agente raíz devolviendo verde pese a una bandera activa
@@ -381,3 +389,99 @@ def test_segundo_intento_cuando_el_primer_turno_viene_sin_fuentes(
     )
     assert materiales[0].fuente_url == url
     assert presupuesto.nota == precios_agent.NOTA_GROUNDING
+
+
+def test_t17_usa_las_tools_de_dev3_con_su_estructura_y_firmas(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """T17: el cableado encuentra las tools en `app.rag.file_search` y `app.data.mtpe`.
+
+    En `feature/dev3-datos-rag` las implementaciones no están en `app/tools/` sino en
+    `app/rag/file_search.py` y `app/data/mtpe.py`, y reciben `codigo_norma` / `sector`
+    como parámetros propios. Este test simula esa estructura para comprobar que, al
+    integrar, el agente llama a las firmas correctas y la cita literal y la cifra del
+    MTPE llegan al collector sin tocar `diagnostico_agent`.
+    """
+    import sys
+    import types as _types
+
+    recibido: dict[str, object] = {}
+
+    def _consultar_norma(consulta: str, codigo_norma: str | None = None) -> dict:
+        recibido["norma"] = (consulta, codigo_norma)
+        return {
+            "encontrado": True,
+            "resultados": [
+                {
+                    "codigo": "RNE EM.010",
+                    "titulo": "Instalaciones eléctricas interiores",
+                    "pasaje": "Artículo 3.3.- Las instalaciones eléctricas...",
+                    "fuente": "Reglamento Nacional de Edificaciones, Norma EM.010",
+                }
+            ],
+        }
+
+    def _riesgo_estadistico(actividad: str, sector: str | None = None) -> dict:
+        recibido["riesgo"] = (actividad, sector)
+        # Contrato §7.3 de dev3: plano, sin envolver en "datos".
+        return {
+            "actividad": actividad,
+            "periodo": "2012-2024",
+            "total_accidentes_mortales": 412,
+            "desglose": [{"categoria": "Electricidad", "casos": 120}],
+            "fuente": "MTPE, Plataforma Nacional de Datos Abiertos",
+            "licencia": "ODC-By 1.0",
+        }
+
+    mod_rag = _types.ModuleType("app.rag.file_search")
+    mod_rag.consultar_norma = _consultar_norma
+    mod_mtpe = _types.ModuleType("app.data.mtpe")
+    mod_mtpe.riesgo_estadistico = _riesgo_estadistico
+    monkeypatch.setitem(sys.modules, "app.rag.file_search", mod_rag)
+    monkeypatch.setitem(sys.modules, "app.data.mtpe", mod_mtpe)
+
+    collector = diagnostico_agent._CollectorEjecucion()
+    token = diagnostico_agent._COLLECTOR_CTX.set(collector)
+    try:
+        respuesta_norma = diagnostico_agent.tool_consultar_norma(
+            "puesta a tierra en tomacorrientes", "EM.010"
+        )
+        respuesta_riesgo = diagnostico_agent.tool_consultar_riesgo_estadistico(
+            "trabajo eléctrico", "construcción"
+        )
+    finally:
+        diagnostico_agent._COLLECTOR_CTX.reset(token)
+
+    # Las firmas de dev3 se usan como parámetros, no concatenando en el texto.
+    assert recibido["norma"] == ("puesta a tierra en tomacorrientes", "EM.010")
+    assert recibido["riesgo"] == ("trabajo eléctrico", "construcción")
+
+    assert respuesta_norma["encontrado"] is True
+    assert respuesta_riesgo["total_accidentes_mortales"] == 412
+
+    # Y lo recolectado es lo que termina en la respuesta del endpoint.
+    assert len(collector.normas) == 1
+    assert collector.normas[0].codigo == "RNE EM.010"
+    assert collector.riesgo is not None
+    assert collector.riesgo.total_accidentes_mortales == 412
+    assert collector.riesgo.licencia == "ODC-By 1.0"
+
+
+def test_t17_no_tumba_el_diagnostico_si_la_tool_de_dev3_falla(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Un store mal configurado o sin datos no puede romper el diagnóstico."""
+    import sys
+    import types as _types
+
+    def _explota(consulta: str, codigo_norma: str | None = None) -> dict:
+        raise RuntimeError("FILE_SEARCH_STORE_ID no configurado")
+
+    mod_rag = _types.ModuleType("app.rag.file_search")
+    mod_rag.consultar_norma = _explota
+    monkeypatch.setitem(sys.modules, "app.rag.file_search", mod_rag)
+
+    respuesta = diagnostico_agent.tool_consultar_norma("altura de tomacorriente", "EM.010")
+
+    assert respuesta["encontrado"] is False
+    assert respuesta["resultados"] == []
