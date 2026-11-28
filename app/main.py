@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.db.init import init_db
-from app.routers import diagnostico, live, maestros, pasaporte
+from app.routers import diagnostico, diagnosticos, live, maestros, pasaporte
 
 
 @asynccontextmanager
@@ -35,6 +35,7 @@ app.add_middleware(
 
 app.include_router(live.router)
 app.include_router(diagnostico.router)
+app.include_router(diagnosticos.router)
 app.include_router(pasaporte.router)
 app.include_router(maestros.router)
 
