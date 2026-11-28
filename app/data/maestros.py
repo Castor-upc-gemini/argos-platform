@@ -1,4 +1,9 @@
-"""Inicialización de la base de datos SQLite local."""
+"""SQLite local: tabla de maestros ficticios de demostracion (plan seccion 7.6).
+
+Separado de `app/data/db.py` (sesiones, pasos y alertas) a proposito: son dos conjuntos
+de tablas independientes sobre el mismo archivo, y cada init es idempotente, asi que el
+orden en que se llamen no importa.
+"""
 
 import sqlite3
 from contextlib import closing
@@ -55,7 +60,7 @@ MAESTROS_DEMO_SEED: tuple[tuple[str, str, str, str, float, str, int], ...] = (
 )
 
 
-def init_db(db_path: str | None = None) -> Path:
+def init_maestros(db_path: str | None = None) -> Path:
     """Crea el archivo SQLite, la tabla de maestros de demostración y su semilla ficticia."""
     path = Path(db_path or get_database_path())
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -90,7 +95,7 @@ def listar_maestros_demo(
     db_path: str | None = None,
 ) -> list[dict[str, object]]:
     """Consulta los maestros ficticios de demostración en SQLite."""
-    path = init_db(db_path)
+    path = init_maestros(db_path)
     with closing(sqlite3.connect(path)) as conn:
         conn.row_factory = sqlite3.Row
         if categoria:

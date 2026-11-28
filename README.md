@@ -8,7 +8,7 @@ El backend expone:
 - **Sub-agente de precios con Google Search grounding** (`app/agents/precios_agent.py`, envuelto como `AgentTool`) y fallback determinista sobre `fixtures/precios_demo.json`.
 - **Reglas de seguridad no negociables en código** (`app/safety/rules.py`), ejecutadas siempre después del modelo para forzar semáforo rojo ante gas, intervención en tablero general o trabajo en altura sin protección.
 - **Directorio de demostración de maestros cercanos (`GET /v1/maestros`)** sobre SQLite (`es_ficticio: true`, `datos_de_demostracion: true`).
-- **Tools del Modo en Vivo y RAG sobre el RNE** (`app/tools/`), más consultas estadísticas sobre accidentes laborales del MTPE.
+- **Tools del Modo en Vivo y RAG sobre el RNE** (`app/rag/`, `app/routers/tools.py`), más consultas estadísticas sobre accidentes laborales del MTPE (`app/data/mtpe.py`).
 
 ---
 
@@ -22,8 +22,11 @@ El backend expone:
 ### 1. Crear y activar el entorno virtual
 
 ```bash
-python -m venv .venv
+py -m venv .venv
 ```
+
+> En Windows el lanzador es `py`. El comando `python` suele ser el stub de la
+> Microsoft Store y no crea el entorno.
 
 Activarlo:
 
@@ -57,7 +60,10 @@ Variables soportadas en `.env` (nunca subir `.env` al repositorio):
 | `GEMINI_FLASH_FALLBACK_MODELS` | Modelos de respaldo, separados por coma, si el principal devuelve 429/503 |
 | `GEMINI_LIVE_MODEL` | Modelo Live entregado a la app en `/v1/sesiones` |
 | `GOOGLE_CLOUD_PROJECT` | Proyecto de Google Cloud (opcional, requerido para Vertex AI / Agent Engine) |
-| `FILE_SEARCH_STORE_ID` | ID del File Search store con las normas del RNE (`EM.010`, `IS.010`, `E.070`) |
+| `GEMINI_RAG_MODEL` | Modelo que ejecuta la búsqueda del RAG de normas; vacío usa el Flash |
+| `FILE_SEARCH_STORE` | ID del File Search store con las normas del RNE (`EM.010`, `IS.010`, `E.070`); lo imprime `python -m app.rag.ingest_normas` |
+| `MTPE_ACCIDENTES_CSV`, `MTPE_ENFERMEDADES_CSV`, `RNE_PDF_DIR` | Rutas de los datos crudos (ver `data/README.md`); no se versionan |
+| `DATABASE_PATH` | Archivo SQLite local (por defecto `argos.db`) |
 | `ARGOS_API_KEY` | Clave compartida enviada por la app en el header obligatorio `X-Argos-Key` |
 | `ARGOS_MOCK` | `1` responde desde `fixtures/`; `0` usa los agentes reales con Gemini |
 
@@ -105,6 +111,10 @@ sin `fuente_url`. Comprobado el 28 nov 2026: la misma consulta da 0 chunks pidie
 Si cualquiera de los dos pasos falla, el presupuesto cae al fallback de T21. Nunca se
 inventan URLs: solo se usan las de los metadatos de grounding.
 
+Hay que completar al menos `GEMINI_API_KEY`, `GEMINI_FLASH_MODEL` y `ARGOS_API_KEY`. Los
+nombres son los de la sección 5 del plan maestro y el servidor arranca aunque estén
+vacías, pero entonces el diagnóstico solo responde con `ARGOS_MOCK=1`.
+
 ### 4. Levantar el servidor
 
 ```bash
@@ -112,8 +122,8 @@ fastapi dev app/main.py
 ```
 
 - API: http://127.0.0.1:8000
-- Health check base: http://127.0.0.1:8000/health
 - Health del contrato de la app: http://127.0.0.1:8000/v1/health (`{ "ok": true, "mock": false, "modelos": { "flash": ..., "live": ... } }`, sin `X-Argos-Key`)
+- Sonda de vida del túnel: http://127.0.0.1:8000/health
 - Documentación interactiva: http://127.0.0.1:8000/docs
 
 Al arrancar se inicializa `argos.db` en SQLite (configurable con `DATABASE_PATH`) y se siembran los maestros ficticios rotulados como datos de demostración.
@@ -168,43 +178,51 @@ Todos los endpoints `/v1/*` exigen el header `X-Argos-Key: <ARGOS_API_KEY>` y de
 
 ```text
 app/
-  main.py                    FastAPI, CORS, lifespan SQLite y registro de routers
-  config.py                  Settings con pydantic-settings (.env)
+  main.py                    FastAPI, CORS, lifespan de SQLite y montaje de /v1
+  config.py                  Settings de pydantic-settings (sección 5 del plan)
+  seguridad_api.py           Verificación del header X-Argos-Key
   routers/
+    health.py                GET /v1/health (sin clave)
     diagnosticos.py          POST /v1/diagnosticos (multipart, límites, mock y ADK real)
     maestros.py              GET /v1/maestros (SQLite, datos de demostración)
-    live.py, pasaporte.py    Routers del Modo en Vivo y Pasaporte
+    sesiones.py, vigia.py    Modo en Vivo y vigía de seguridad
+    tools.py, pasaporte.py   Tools de registro y pasaporte del maestro
   agents/
-    diagnostico_agent.py     Agente raíz ADK multimodal + tools + punto de entrada Agent Engine
-    precios_agent.py         Sub-agente ADK con Google Search grounding y AgentTool
-    prompts/                 Prompts de sistema de diagnóstico y precios
+    diagnostico_agent.py     Agente raíz ADK multimodal + cableado de tools
+    precios_agent.py         Sub-agente ADK con Google Search grounding y extractor
+    reintentos.py            Política de reintentos 429/503 y cadena de modelos
+    prompts/                 Prompts de sistema (diagnóstico, precios, Live)
+  rag/
+    file_search.py           consultar_norma sobre el File Search del RNE
+    ingest_normas.py         Carga los PDF del RNE y crea el store
+  data/
+    mtpe.py                  riesgo_estadistico y enfermedades (DuckDB sobre el CSV)
+    db.py                    SQLite: sesiones, pasos y alertas
+    maestros.py              SQLite: tabla y semilla de maestros ficticios
   safety/
     rules.py                 Reglas deterministas post-modelo (semáforo rojo forzado)
-  schemas/
-    diagnostico.py           Modelos Pydantic del contrato §7 y §7.5
-    maestros.py              Modelo Pydantic del contrato §7.6
-  tools/                     consultar_norma, riesgo_actividad, registrar_paso, alerta_riesgo
-  agents/reintentos.py       Politica de reintentos 429/503 y cadena de modelos
-  db/init.py                 Inicialización de SQLite y semilla de maestros ficticios
+    vigia.py                 Regla ALTO del vigía con enfriamiento
+  schemas/                   Modelos Pydantic del contrato de la sección 7
 argos_agent/                 Paquete de despliegue en Agent Engine (root_agent + verificador)
-fixtures/                    diagnostico_amarillo.json, diagnostico_rojo.json, precios_demo.json
-eval/diagnostico_demo/       3 fotos sintéticas + 3 fotos reales de demo y script E2E
-data/                        CSV del MTPE y PDFs del RNE (no versionados)
-tests/                       Suite pytest: 36 tests (reglas, endpoints, agentes ADK, maestros, health)
+fixtures/                    Respuestas que se usan con ARGOS_MOCK=1
+eval/                        Smoke de demo, set de evaluación del RAG y del vigía
+data/                        CSV del MTPE y PDF del RNE (ver data/README.md, no se versiona)
+tests/                       Suite pytest: 102 tests
 ```
 
-### Estado de las tools de norma y riesgo
+### Estado de las tools de norma y riesgo (T17)
 
-`app/tools/consultar_norma.py` y `app/tools/riesgo_actividad.py` son **stubs** en esta
-rama: lanzan `NotImplementedError` y el agente responde `encontrado: false`, nunca una
-norma inventada. Las implementaciones reales (File Search del RNE y DuckDB sobre el CSV
-del MTPE) están en `feature/dev3-datos-rag`, en `app/rag/file_search.py` y
-`app/data/mtpe.py`.
+Ya integradas con las implementaciones reales:
 
-El cableado del agente resuelve la tool al llamarla y prueba primero la ruta de dev3, así
-que al integrar las dos ramas `normas` y `riesgo_estadistico` se llenan sin tocar
-`diagnostico_agent.py`. Hasta entonces, una respuesta real sale con `normas: []` y
-`riesgo_estadistico: null`.
+| Tool | Implementación | Qué hace falta para que responda |
+| --- | --- | --- |
+| `consultar_norma` | `app/rag/file_search.py` | `FILE_SEARCH_STORE` en el `.env`. Lo imprime `python -m app.rag.ingest_normas`, que sube los PDF de `data/rne/` |
+| `riesgo_estadistico` | `app/data/mtpe.py` | Los CSV del MTPE en `data/mtpe/` (ver `data/README.md`) |
+
+El agente resuelve cada tool al llamarla y les pasa `codigo_norma` y `sector` como
+parámetros propios. Si falta el store o faltan los CSV, la tool devuelve
+`encontrado: false` y el diagnóstico sale con `normas: []` o `riesgo_estadistico: null`:
+**nunca se inventa una norma ni una cifra**, y un fallo de la tool no tumba la respuesta.
 
 ---
 
@@ -261,18 +279,78 @@ dentro del recurso desplegado:
 
 ---
 
-## Fuentes de datos y licencias
-
-| Fuente | Uso | Licencia | Obligación |
-| --- | --- | --- | --- |
-| Notificaciones de accidentes de trabajo mortales 2012–2024 (MTPE, PNDA) | Tool `riesgo_estadistico` | ODC-By 1.0 | Citar la fuente oficial y mantener sus avisos |
-| Enfermedades ocupacionales 2012–2024 (MTPE, PNDA) | Dato complementario (P1) | ODC-By 1.0 | Citar la fuente oficial y mantener sus avisos |
-| ILOSTAT, Organización Internacional del Trabajo (OIT) | Cifras contextuales del pitch | CC BY 4.0 | Citar la fuente |
-| Reglamento Nacional de Edificaciones (Normas EM.010, IS.010, E.070) | RAG (`consultar_norma`) | Texto oficial sin derecho de autor (D. Leg. 822, art. 9) | Respetar la literalidad del texto y citar la norma |
-
-> **Aviso legal obligatorio en toda respuesta:** *"Herramienta de apoyo. No reemplaza a un profesional certificado."*
-
 ## Flujo de trabajo Git
 
 - `main`: rama estable.
-- `develop`: rama de integración; crear ramas `feature/*` desde aquí. Los commits, push y PR hacia `develop` los realiza el equipo humano antes del code freeze (sábado 13:00).
+- `develop`: rama de integración; crear ramas `feature/*` desde aquí. Los commits, push y PR hacia `develop` los hace el equipo humano antes del code freeze.
+
+## Fuentes y licencias
+
+Todos los datos que usa Argos tienen licencia explicita. **No se usa nada con
+licencia NC ni sin licencia clara** (plan seccion 10).
+
+| Fuente | Donde se usa | Licencia | Que obliga |
+| --- | --- | --- | --- |
+| Notificaciones de accidentes de trabajo mortales 2012-2024, MTPE | Tool `riesgo_estadistico` (`app/data/mtpe.py`) | **ODC-By 1.0** | Citar la fuente y no borrar sus avisos |
+| Notificaciones de enfermedades ocupacionales 2012-2024, MTPE | Dato extra de la misma tool (P1) | **ODC-By 1.0** | Idem |
+| Reglamento Nacional de Edificaciones: EM.010, IS.010, E.070 | RAG de `consultar_norma` (`app/rag/`) | Texto oficial, **sin derecho de autor** (D. Leg. 822, art. 9) | Respetar el texto literal y citar la norma |
+| ILOSTAT, OIT | Solo cifras del pitch | **CC BY 4.0** | Citar la fuente |
+
+Ambos datasets del MTPE salen de la Plataforma Nacional de Datos Abiertos. Los
+archivos no se versionan: ver `data/README.md` para las rutas que espera el codigo.
+
+> **Aviso legal obligatorio en toda respuesta:** *"Herramienta de apoyo. No reemplaza a un profesional certificado."*
+
+### Como se cita en la respuesta de la API
+
+Cada tool devuelve su procedencia, para que la app pueda mostrarla y el modelo
+no tenga que recordarla:
+
+- `riesgo_estadistico` devuelve `fuente` y `licencia` en cada respuesta, y el
+  `periodo` se calcula leyendo el archivo, no se asume.
+- `consultar_norma` devuelve el `pasaje` **literal** del fragmento recuperado mas
+  `codigo`, `titulo`, `fuente` y `documento`. Si no hay fragmento devuelve
+  `encontrado: false`: la IA debe decir que no encontro la norma, nunca inventarla.
+
+### Datos personales
+
+No se suben a Gemini datos personales reales de terceros. Los maestros, resenas
+y precios de la demo son ficticios y van rotulados como "Dato de ejemplo" o
+"Datos de demostracion" (plan seccion 4, regla 4).
+
+### Cifras verificadas
+
+Contadas sobre el CSV del MTPE, no de memoria (regla 8 del plan):
+
+- **115 accidentes de trabajo mortales por contacto con electricidad** entre 2012
+  y 2024. Son dos etiquetas distintas del dataset para lo mismo: "CONTACTO CON
+  ELECTRICIDAD" (99) y "CONTACTO CON LA CORRIENTE ELECTRICA" (16).
+- **246 muertes por caida de personal de altura** en el mismo periodo.
+
+Lo que dice cada norma esta verificado contra el PDF oficial en
+`docs/normas_verificadas.md`.
+
+## Exponer el backend para la demo
+
+```bash
+bash scripts/exponer.sh
+```
+
+Levanta uvicorn en el puerto 8000, abre el tunel de ngrok, comprueba
+`/v1/health` por dentro y por fuera, e imprime la URL publica que hay que poner
+en `API_BASE_URL` de la app Flutter.
+
+> La URL cambia en cada arranque con el plan gratuito de ngrok, asi que esto se
+> corre **una sola vez el dia de la demo** y recien ahi se fija en la app.
+> El panel con el trafico queda en http://127.0.0.1:4040
+
+## Medir el RAG
+
+```bash
+py -m eval.evaluar_rag
+```
+
+Corre las 18 preguntas de `eval/normas_preguntas.jsonl` contra el File Search
+store y comprueba que cada una traiga el pasaje de la norma esperada, y que las
+preguntas que no son de normas no traigan nada. Resultados y limitaciones
+conocidas en `docs/normas_verificadas.md`.

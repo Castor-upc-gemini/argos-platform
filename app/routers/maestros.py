@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Query
 
-from app.db.init import listar_maestros_demo
+from app.data.maestros import listar_maestros_demo
 from app.routers.diagnosticos import ArgosAPIError, ArgosContractRoute, VALID_CATEGORIAS
 from app.schemas.diagnostico import MaestroSugerido
 from app.schemas.maestros import MaestrosDemoResponse

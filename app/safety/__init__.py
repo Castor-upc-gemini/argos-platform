@@ -1,1 +1,1 @@
-"""Reglas de seguridad obligatorias en código (plan.md §4)."""
+"""safety - reglas de seguridad obligatorias en codigo (plan secciones 4 y 7.7)."""

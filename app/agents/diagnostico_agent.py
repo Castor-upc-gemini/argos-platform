@@ -26,7 +26,7 @@ from app.agents.precios_agent import (
 )
 from app.agents.reintentos import codigo_saturacion_gemini, config_generacion_con_reintentos
 from app.config import get_gemini_flash_model, get_gemini_flash_models, settings
-from app.db.init import listar_maestros_demo
+from app.data.maestros import listar_maestros_demo
 from app.safety.rules import aplicar_reglas_seguridad
 from app.schemas.diagnostico import (
     AVISO_LEGAL_OFICIAL,
@@ -41,12 +41,12 @@ from app.schemas.diagnostico import (
 )
 logger = logging.getLogger(__name__)
 
-# T17: la implementación real de estas dos tools es de Dev 3, y su ubicación cambia entre
-# ramas. En `feature/dev2-tablero` son los stubs de `app/tools/`; en
-# `feature/dev3-datos-rag` viven en `app/rag/file_search.py` (File Search del RNE) y
-# `app/data/mtpe.py` (DuckDB sobre el CSV del MTPE), con el mismo contrato de respuesta.
-# Se resuelven al llamar, probando primero la implementación real, para que el cableado
-# siga funcionando antes y después de la integración sin tocar este archivo.
+# T17: la implementación real de estas dos tools es de Dev 3. Vive en
+# `app/rag/file_search.py` (File Search del RNE) y `app/data/mtpe.py` (DuckDB sobre el CSV
+# del MTPE). Se resuelven al llamar, en vez de importarlas arriba, por dos razones: la
+# ruta `app/tools/` que usaban antes de la integración se mantiene como respaldo para
+# quien trabaje sobre una rama anterior, y un `import` en la cabecera obligaría a tener
+# DuckDB y el store configurados para poder importar el agente.
 CANDIDATAS_CONSULTAR_NORMA: tuple[tuple[str, str], ...] = (
     ("app.rag.file_search", "consultar_norma"),
     ("app.tools.consultar_norma", "consultar_norma"),

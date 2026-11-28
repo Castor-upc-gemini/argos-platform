@@ -1,0 +1,13 @@
+{
+  "_comentario": "T13 - respuesta de ejemplo del vigia para ensayar la demo sin red ni cuota. Se usa cuando ARGOS_MOCK=1.",
+  "alerta": true,
+  "nivel": "ALTO",
+  "motivo": "Llave arriba y mano cerca de los cables",
+  "deteccion": {
+    "llave_estado": "arriba",
+    "mano_cerca_cables": true,
+    "objeto_metalico_cerca": false,
+    "confianza": 0.86
+  },
+  "latencia_ms": 1200
+}

@@ -50,18 +50,38 @@ def test_arquitectura_agentes_adk_y_cableado_tools() -> None:
     assert any(isinstance(t, GoogleSearchTool) for t in agent_tools[0].agent.tools)
 
 
-def test_stubs_seguros_cuando_dev3_aun_lanza_not_implemented() -> None:
-    res_norma = diagnostico_agent.tool_consultar_norma(
-        "puesta a tierra en tomacorrientes", "EM.010"
-    )
-    res_riesgo = diagnostico_agent.tool_consultar_riesgo_estadistico(
-        "trabajo eléctrico", "construcción"
-    )
+def test_t17_riesgo_del_mtpe_con_los_datos_reales_integrados() -> None:
+    """T17 contra la implementacion real de dev3, sin simular nada.
 
-    assert res_norma["encontrado"] is False
-    assert res_norma["resultados"] == []
-    assert res_riesgo["encontrado"] is False
-    assert res_riesgo["datos"] is None
+    Antes de integrar, este test comprobaba que los stubs degradaran a
+    `encontrado: false`. Ya integrado, lo que hay que comprobar es lo contrario: que la
+    cifra del MTPE llega y queda en el collector, que es lo que termina en la respuesta
+    del endpoint.
+
+    Se salta si no estan los CSV del MTPE: `data/` no se versiona.
+    """
+    collector = diagnostico_agent._CollectorEjecucion()
+    token = diagnostico_agent._COLLECTOR_CTX.set(collector)
+    try:
+        respuesta = diagnostico_agent.tool_consultar_riesgo_estadistico(
+            "trabajo electrico", "construccion"
+        )
+    finally:
+        diagnostico_agent._COLLECTOR_CTX.reset(token)
+
+    if respuesta.get("total_accidentes_mortales") is None:
+        pytest.skip("Sin los CSV del MTPE en data/ (no se versionan).")
+
+    assert respuesta["total_accidentes_mortales"] > 0
+    assert respuesta["desglose"]
+    assert collector.riesgo is not None
+    assert (
+        collector.riesgo.total_accidentes_mortales
+        == respuesta["total_accidentes_mortales"]
+    )
+    # La cifra siempre va con su fuente y su periodo: es un dato publico citado.
+    assert collector.riesgo.fuente
+    assert collector.riesgo.periodo
 
 
 def test_fallback_precios_demo_sin_url_y_nota_ejemplo(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -475,7 +495,7 @@ def test_t17_no_tumba_el_diagnostico_si_la_tool_de_dev3_falla(
     import types as _types
 
     def _explota(consulta: str, codigo_norma: str | None = None) -> dict:
-        raise RuntimeError("FILE_SEARCH_STORE_ID no configurado")
+        raise RuntimeError("FILE_SEARCH_STORE no configurado")
 
     mod_rag = _types.ModuleType("app.rag.file_search")
     mod_rag.consultar_norma = _explota

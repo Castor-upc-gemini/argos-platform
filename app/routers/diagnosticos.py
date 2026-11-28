@@ -15,7 +15,7 @@ from fastapi.routing import APIRoute
 from app.agents.diagnostico_agent import ejecutar_diagnostico_completo
 from app.agents.reintentos import MAX_REINTENTOS, codigo_saturacion_gemini
 from app.config import get_argos_api_key, is_argos_mock
-from app.db.init import listar_maestros_demo
+from app.data.maestros import listar_maestros_demo
 from app.safety.rules import aplicar_reglas_seguridad
 from app.schemas.diagnostico import (
     AVISO_LEGAL_OFICIAL,
