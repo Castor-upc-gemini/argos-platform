@@ -370,3 +370,15 @@ Corre las 18 preguntas de `eval/normas_preguntas.jsonl` contra el File Search
 store y comprueba que cada una traiga el pasaje de la norma esperada, y que las
 preguntas que no son de normas no traigan nada. Resultados y limitaciones
 conocidas en `docs/normas_verificadas.md`.
+## Pasaporte del Maestro
+
+`GET /v1/pasaporte/{maestro_id}` arma el portafolio con las sesiones **cerradas**
+del maestro: una entrada por sesion con su tarea, fecha de cierre, normas
+consultadas y alertas atendidas. Siempre lleva la etiqueta *"Portafolio de
+preparacion para certificacion MTPE"* y el aviso de que no es evidencia oficial.
+
+- `POST /v1/sesiones` acepta `maestro_id` opcional. Si no viene y el perfil es
+  `maestro`, la sesion se anota al maestro demo `mae_demo_elec_01`; las del
+  perfil `hogar` no entran a ningun pasaporte.
+- `mae_demo` (el id que pide la app por defecto) es alias de `mae_demo_elec_01`.
+
