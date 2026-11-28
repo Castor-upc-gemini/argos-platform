@@ -1,0 +1,32 @@
+# Entorno virtual
+.venv/
+
+# Secretos
+.env
+
+# Bases de datos locales
+*.db
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Datos crudos: CSV del MTPE y PDF del RNE (ver data/README.md).
+# Se ignora todo lo que entre a data/ salvo la documentacion y los .gitkeep,
+# para que nadie suba por accidente un dataset pesado o un PDF con licencia propia.
+data/*
+!data/README.md
+!data/.gitkeep
+!data/mtpe/
+!data/rne/
+data/mtpe/*
+data/rne/*
+!data/mtpe/.gitkeep
+!data/rne/.gitkeep
+
+# Empaquetados de los datos crudos (para pasarlos al equipo por fuera del repo)
+*.zip
+
+# Carpetas temporales que genera `adk deploy agent_engine`
+argos_agent_tmp*/

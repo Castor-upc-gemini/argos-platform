@@ -1,0 +1,83 @@
+{
+  "datos_de_demostracion": true,
+  "moneda": "PEN",
+  "nota": "Precio de ejemplo",
+  "items": [
+    {
+      "keywords": ["tomacorriente", "enchufe"],
+      "unidad": "unidad",
+      "precio_min": 12,
+      "precio_max": 25
+    },
+    {
+      "keywords": ["interruptor", "conmutador"],
+      "unidad": "unidad",
+      "precio_min": 10,
+      "precio_max": 22
+    },
+    {
+      "keywords": ["llave termomagnetica", "llave térmica", "termomagnetico", "disyuntor"],
+      "unidad": "unidad",
+      "precio_min": 25,
+      "precio_max": 48
+    },
+    {
+      "keywords": ["cinta aislante", "cinta"],
+      "unidad": "rollo",
+      "precio_min": 5,
+      "precio_max": 10
+    },
+    {
+      "keywords": ["cable", "conductor", "thw"],
+      "unidad": "metro",
+      "precio_min": 3,
+      "precio_max": 7
+    },
+    {
+      "keywords": ["caja rectangular", "caja octogonal"],
+      "unidad": "unidad",
+      "precio_min": 3,
+      "precio_max": 8
+    },
+    {
+      "keywords": ["tubo pvc", "tuberia pvc"],
+      "unidad": "unidad",
+      "precio_min": 8,
+      "precio_max": 18
+    },
+    {
+      "keywords": ["pegamento pvc", "soldadura pvc"],
+      "unidad": "envase",
+      "precio_min": 10,
+      "precio_max": 20
+    },
+    {
+      "keywords": ["teflon", "cinta teflón", "cinta teflon"],
+      "unidad": "rollo",
+      "precio_min": 2,
+      "precio_max": 5
+    },
+    {
+      "keywords": ["llave de paso", "valvula", "válvula", "grifo", "caño"],
+      "unidad": "unidad",
+      "precio_min": 18,
+      "precio_max": 45
+    },
+    {
+      "keywords": ["cemento", "mortero"],
+      "unidad": "bolsa",
+      "precio_min": 28,
+      "precio_max": 35
+    },
+    {
+      "keywords": ["masilla", "pasta mural", "resane", "sellador"],
+      "unidad": "envase",
+      "precio_min": 12,
+      "precio_max": 26
+    }
+  ],
+  "default": {
+    "precio_min": 10,
+    "precio_max": 25
+  }
+}

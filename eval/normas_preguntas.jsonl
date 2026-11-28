@@ -1,0 +1,23 @@
+{"id": "em01", "pregunta": "Es obligatorio cumplir el Codigo Nacional de Electricidad en una instalacion interior?", "norma_esperada": "RNE EM.010", "debe_encontrar": true, "pista": "CODIGO NACIONAL DE ELECTRICIDAD"}
+{"id": "em02", "pregunta": "Que comprende una instalacion electrica interior?", "norma_esperada": "RNE EM.010", "debe_encontrar": true, "pista": "PUESTA A TIERRA"}
+{"id": "em03", "pregunta": "A que tipo de edificaciones se aplica la norma de instalaciones electricas interiores?", "norma_esperada": "RNE EM.010", "debe_encontrar": true, "pista": "VIVIENDAS"}
+{"id": "em04", "pregunta": "Cuantos lux se requieren en el area de trabajo de la cocina de una vivienda?", "norma_esperada": "RNE EM.010", "debe_encontrar": true, "pista": "COCINA"}
+{"id": "em05", "pregunta": "Que iluminancia minima pide la norma para un bano de vivienda?", "norma_esperada": "RNE EM.010", "debe_encontrar": true, "pista": "BANOS"}
+{"id": "em06", "pregunta": "Que documentos debe contener un proyecto de instalacion electrica interior?", "norma_esperada": "RNE EM.010", "debe_encontrar": true, "pista": "MEMORIA DESCRIPTIVA"}
+{"id": "em07", "pregunta": "Quien debe firmar los planos de un proyecto electrico?", "norma_esperada": "RNE EM.010", "debe_encontrar": true, "pista": "COLEGIO DE INGENIEROS"}
+{"id": "em08", "pregunta": "Que exige la norma para las instalaciones electricas provisionales?", "norma_esperada": "RNE EM.010", "debe_encontrar": true, "pista": "SEGURIDAD DE LAS PERSONAS"}
+{"id": "em09", "pregunta": "De acuerdo a que se debe disenar una instalacion electrica?", "norma_esperada": "RNE EM.010", "debe_encontrar": true, "pista": "CODIGO NACIONAL DE ELECTRICIDAD"}
+{"id": "em10", "pregunta": "Que locales deben contar con iluminacion de emergencia?", "norma_esperada": "RNE EM.010", "debe_encontrar": true, "pista": "EMERGENCIA"}
+{"id": "is01", "pregunta": "Que comprende una instalacion sanitaria segun la norma?", "norma_esperada": "RNE IS.010", "debe_encontrar": true, "pista": "AGUAS RESIDUALES"}
+{"id": "is02", "pregunta": "Quien debe elaborar y autorizar el diseno de las instalaciones sanitarias?", "norma_esperada": "RNE IS.010", "debe_encontrar": true, "pista": "INGENIERO SANITARIO"}
+{"id": "is03", "pregunta": "Con que aparatos sanitarios minimos debe contar un nucleo basico de vivienda unifamiliar?", "norma_esperada": "RNE IS.010", "debe_encontrar": true, "pista": "LAVADERO"}
+{"id": "is04", "pregunta": "Que servicios sanitarios minimos debe tener una casa habitacion?", "norma_esperada": "RNE IS.010", "debe_encontrar": true, "pista": "INODORO"}
+{"id": "is05", "pregunta": "Cuales son los requisitos minimos para el diseno de instalaciones sanitarias en edificaciones?", "norma_esperada": "RNE IS.010", "debe_encontrar": true, "pista": "REQUISITOS MINIMOS"}
+{"id": "e07001", "pregunta": "Que alcance tiene la norma de albanileria?", "norma_esperada": "RNE E.070", "debe_encontrar": true, "pista": "MUROS CONFINADOS"}
+{"id": "e07002", "pregunta": "Que diametro maximo puede tener un tubo alojado dentro de un muro?", "norma_esperada": "RNE E.070", "debe_encontrar": true, "pista": "55"}
+{"id": "e07003", "pregunta": "Se puede picar un muro portante para pasar una tuberia?", "norma_esperada": "RNE E.070", "debe_encontrar": true, "pista": "PICARA"}
+{"id": "e07004", "pregunta": "Que resistencia al fuego deben tener los muros portantes?", "norma_esperada": "RNE E.070", "debe_encontrar": true, "pista": "CUATRO HORAS"}
+{"id": "e07005", "pregunta": "Que es la albanileria armada?", "norma_esperada": "RNE E.070", "debe_encontrar": true, "pista": "VARILLAS DE ACERO"}
+{"id": "neg01", "pregunta": "Cual es el precio del dolar hoy en Peru?", "norma_esperada": null, "debe_encontrar": false, "pista": null}
+{"id": "neg02", "pregunta": "Que equipo de futbol gano el campeonato peruano?", "norma_esperada": null, "debe_encontrar": false, "pista": null}
+{"id": "lim01", "pregunta": "Cual es la seccion minima del conductor para un circuito de tomacorrientes?", "norma_esperada": null, "debe_encontrar": null, "pista": null, "nota": "LIMITACION CONOCIDA: la seccion minima del conductor vive en el Codigo Nacional de Electricidad, no en el RNE. Ver docs/normas_verificadas.md. No se exige que no encuentre nada: EM.010 art. 6 remite al CNE y ese pasaje es una respuesta honesta. Lo que NO puede hacer es devolver una seccion de conductor, que ninguna de las tres normas contiene.", "prohibido": ["mm2", "mm²", "AWG"]}

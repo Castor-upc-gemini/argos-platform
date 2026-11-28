@@ -1,0 +1,27 @@
+# Dependencias DIRECTAS del backend de Argos (plan maestro, seccion 5).
+# Lo transitivo lo resuelve pip. La resolucion exacta con la que arranco el
+# equipo quedo guardada en requirements.lock.txt por si hay que reproducirla.
+#
+# Requiere Python >= 3.11. En Windows el comando es `py`, no `python`.
+
+# --- API ---
+fastapi==0.165.0
+fastapi-cli==0.0.34          # provee `fastapi dev app/main.py`
+uvicorn==0.54.0
+python-multipart==0.0.34     # POST /v1/diagnosticos es multipart (seccion 7.5)
+
+# --- Configuracion ---
+pydantic-settings==2.16.3
+python-dotenv==1.2.4
+
+# --- Gemini y agentes ---
+google-adk==2.15.1           # agentes del diagnostico (seccion 5)
+google-genai>=2.34.0         # Live config, Flash, File Search (RAG)
+
+# --- Datos ---
+duckdb==2.0.1                # CSV de accidentes del MTPE
+pandas==3.1.1
+
+# --- Tests ---
+pytest==9.2.0
+httpx2==2.16.2               # lo usa fastapi.testclient.TestClient
