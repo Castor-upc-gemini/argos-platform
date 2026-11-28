@@ -35,11 +35,20 @@ Cada descarga del portal trae tres archivos: el CSV, el diccionario de datos
 
 ## rne/ · Reglamento Nacional de Edificaciones
 
-| Ruta | Norma |
-| --- | --- |
-| `rne/EM.010 Instalaciones Eléctricas Interiores.pdf` | EM.010 — 8 páginas |
-| `rne/IS.010 Instalaciones Sanitarias para Edificaciones DS N° 017-2012.pdf` | IS.010 — 37 páginas |
-| — | **E.070 Albañilería: FALTA descargarla** |
+| Ruta | Norma | Origen |
+| --- | --- | --- |
+| `rne/EM.010_Instalaciones_Electricas_Interiores.pdf` | EM.010 — 8 páginas | RNE |
+| `rne/IS.010_Instalaciones_Sanitarias_DS_017-2012.pdf` | IS.010 — 37 páginas | RNE, DS N° 017-2012 |
+| `rne/E.070_Albanileria.pdf` | E.070 — 36 páginas | [cdn.www.gob.pe](https://cdn.www.gob.pe/uploads/document/file/2366661/56%20E.070%20ALBA%C3%91ILERIA.pdf) |
+
+> Los nombres **sin tildes ni espacios** no son capricho: el nombre del archivo
+> viaja en una cabecera HTTP al subirlo al File Search store, y con acentos
+> revienta con `UnicodeEncodeError` a media subida. El script avisa si lo
+> detecta, pero mejor no llegar ahí.
+>
+> Las tres normas las aprueba el **Decreto Supremo 011-2006-VIVIENDA** (el RNE
+> completo). Procedencia de E.070 y por qué no se usó la propuesta de SENCICO
+> de 2019: `docs/normas_verificadas.md`.
 
 - Texto oficial sin derecho de autor (D. Leg. 822, art. 9). Se respeta el texto
   literal y se cita la fuente.
@@ -50,6 +59,6 @@ Cada descarga del portal trae tres archivos: el CSV, el diccionario de datos
 
 ## Pendiente
 
-- Descargar **E.070 Albañilería** y dejarla en `rne/`.
-- Anotar aquí la URL exacta de descarga de cada archivo, para que el equipo pueda
-  rehacer la carpeta desde cero.
+- Queda por confirmar la edición de E.070 contra el RNE compilado del MVCS, que
+  bloquea descargas automáticas y hay que abrir en un navegador. Ver
+  `docs/normas_verificadas.md`.

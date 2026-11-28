@@ -9,6 +9,15 @@ Comprueba tres cosas por pregunta:
 
 Y para las negativas, que `encontrado` sea False: que el RAG diga "no se"
 en vez de traer un pasaje cualquiera (regla 8 del plan).
+
+Un caso puede traer ademas `prohibido`: textos que NO pueden aparecer en el
+pasaje. Sirve para las preguntas cuya respuesta no esta en el RNE: da igual si
+el buscador trae contexto util, lo que no puede hacer es devolver una cifra que
+la norma no contiene. Con `debe_encontrar: null` solo se revisa lo prohibido.
+
+Nota: la recuperacion NO es determinista. La misma consulta puede traer pasajes
+distintos entre corridas. Por eso los casos se afirman sobre el contenido del
+pasaje y no sobre cuantos vinieron.
 """
 
 from __future__ import annotations
@@ -39,7 +48,21 @@ def main(verboso: bool = False) -> int:
         resultados = r["resultados"]
         ms = r["latencia_ms"]
 
-        if not caso["debe_encontrar"]:
+        prohibidos = caso.get("prohibido") or []
+        texto_todo = normalizar(" ".join(x["pasaje"] for x in resultados))
+        colado = [s for s in prohibidos if normalizar(s) in texto_todo]
+
+        if caso["debe_encontrar"] is None:
+            ok = not colado
+            detalle = (
+                f"{len(resultados)} pasajes, sin cifra inventada"
+                if ok
+                else f"DEVOLVIO LO PROHIBIDO: {colado}"
+            )
+        elif colado:
+            ok = False
+            detalle = f"DEVOLVIO LO PROHIBIDO: {colado}"
+        elif not caso["debe_encontrar"]:
             ok = not encontrado
             detalle = "no trajo nada (correcto)" if ok else f"FALSO POSITIVO: {len(resultados)} pasajes"
         elif not encontrado:

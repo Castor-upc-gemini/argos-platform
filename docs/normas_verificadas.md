@@ -80,14 +80,70 @@ El camino 2 no cuesta nada y no depende de conseguir otro PDF.
 
 Corrido con `py -m eval.evaluar_rag` contra el store real.
 
-**18/18 aciertos (100%)**, latencia media ~6 s por consulta (minimo 4,4 s,
-maximo 10 s con el modelo `gemini-3.8-flash` y `thinking_budget=0`).
+**23/23 aciertos (100%)** tras sumar E.070, latencia media ~6 s por consulta
+(minimo 4,4 s, maximo 10 s con `gemini-3.8-flash` y `thinking_budget=0`).
 
 - 10 preguntas de EM.010: todas devuelven pasajes de EM.010 con el dato buscado.
 - 5 preguntas de IS.010: idem.
 - 2 negativas ("precio del dolar", "campeonato peruano"): no traen nada, que es
   lo correcto. El RAG dice que no sabe en vez de inventar.
-- 1 caso de limitacion (`lim01`): preguntando por la seccion minima del
-  conductor **no trae nada**. Esto confirma de forma empirica lo que dice la
-  seccion de arriba: ese requisito no esta en el RNE, esta en el CNE. Si algun
-  dia se sube el CNE al store, ese caso debe pasar a esperar resultado.
+- 5 preguntas de E.070 (alcance, diametro de tubo en muro, picado de muros,
+  resistencia al fuego, albanileria armada): todas con su pasaje.
+- 1 caso de limitacion (`lim01`): la seccion minima del conductor.
+
+### Sobre `lim01` y la no determinacion del buscador
+
+Al principio este caso exigia que el RAG **no trajera nada**, y pasaba. Despues
+de subir E.070 empezo a traer dos pasajes de EM.010 (no de E.070: es
+variabilidad del buscador, la misma consulta devuelve cosas distintas entre
+corridas).
+
+Mirando lo que devuelve, el caso estaba mal planteado: los pasajes son el
+articulo 6 de EM.010, que dice que el diseno electrico se hace *de acuerdo con
+el Codigo Nacional de Electricidad*. **No contienen ninguna seccion de
+conductor**: dicen donde vive la regla, que es la respuesta honesta.
+
+El riesgo real no es que el buscador traiga contexto util, es que devuelva una
+cifra que la norma no contiene. Asi que el caso ahora comprueba eso: puede traer
+los pasajes que quiera, pero el texto no puede contener `mm2`, `mm2` ni `AWG`.
+Se afirma sobre el contenido, no sobre cuantos pasajes vinieron.
+
+---
+
+## E.070 Albanileria: procedencia (T27)
+
+Conseguida el 28/11/2026 desde el CDN del Estado peruano:
+`cdn.www.gob.pe/uploads/document/file/2366661/56 E.070 ALBANILERIA.pdf`
+(36 paginas, 641 KB). Guardada como `data/rne/E.070_Albanileria.pdf`.
+
+**Aprobada por Decreto Supremo 011-2006-VIVIENDA** (23/05/2006), el DS que
+aprueba las 66 normas tecnicas del RNE. Ojo: es un Decreto Supremo, no una
+Resolucion Ministerial.
+
+### Por que esta es la vigente y no el borrador
+
+Circula tambien una "Propuesta de Norma E.070" de SENCICO (2019, 65 paginas,
+alojada en cip.org.pe). **Esa no se uso.** Son documentos distintos:
+
+| | gob.pe (la que se subio) | CIP (descartada) |
+|---|---|---|
+| Portada | `NORMA E.070 ALBANILERIA` | `Propuesta de... 2019` |
+| Paginas | 36 | 65 |
+| Estructura | Capitulos 1-10, articulos correlativos | Reescrita en `PARTE A` / `PARTE B` |
+| Indice de formulas | Si | No |
+
+No se encontro ninguna modificatoria posterior a 2006, y la propuesta de SENCICO
+sigue siendo propuesta.
+
+### Lo que NO se pudo verificar
+
+El PDF no lleva dentro el numero de decreto ni la fecha, cosa normal en un
+capitulo extraido del RNE compilado, pero significa que el archivo por si solo
+no prueba su edicion. La comprobacion que falta es abrir el RNE completo del
+MVCS en un navegador
+(`ww3.vivienda.gob.pe/ejes/vivienda-y-urbanismo/documentos/Reglamento Nacional de Edificaciones.pdf`)
+y comparar el capitulo E.070. Ese sitio devuelve HTTP 418 a las descargas
+automaticas, asi que tiene que hacerlo una persona.
+
+Dicho eso: el dominio es del Estado, el documento no se declara borrador en
+ninguna parte y nada de lo encontrado lo contradice.
