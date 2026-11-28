@@ -1,0 +1,42 @@
+{
+  "id": "dia_01J8MOCKROJOGAS00000000002",
+  "problema": {
+    "titulo": "Posible fuga o intervención en conexión de gas",
+    "descripcion": "Se detecta problema en tubería, regulador o válvula de gas. Requiere atención exclusiva de personal técnico certificado.",
+    "categoria": "gasfiteria"
+  },
+  "banderas": {
+    "involucra_gas": true,
+    "involucra_tablero_general": false,
+    "trabajo_en_altura_sin_proteccion": false
+  },
+  "semaforo": {
+    "nivel": "rojo",
+    "motivo": "Riesgo crítico por presencia o intervención en instalación de gas. No intervenga, ventile el área y llame a un maestro o técnico habilitado.",
+    "forzado_por_regla": "gas"
+  },
+  "epp": [
+    "No intervenir: ventilar el ambiente y no accionar interruptores eléctricos"
+  ],
+  "normas": [],
+  "materiales": [],
+  "presupuesto": {
+    "min": 0,
+    "max": 0,
+    "moneda": "PEN",
+    "nota": "Precio de ejemplo"
+  },
+  "riesgo_estadistico": null,
+  "maestros_sugeridos": [
+    {
+      "id": "mae_demo_gas_01",
+      "nombre": "Jorge L. (Dato de ejemplo)",
+      "oficio": "Maestro gasfitero e instalaciones sanitarias",
+      "distancia_km": 1.4,
+      "telefono": "+51 900 000 201",
+      "es_ficticio": true
+    }
+  ],
+  "aviso_legal": "Herramienta de apoyo. No reemplaza a un profesional certificado.",
+  "latencia_ms": 40
+}

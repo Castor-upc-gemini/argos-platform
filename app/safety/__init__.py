@@ -1,1 +1,1 @@
-"""safety — ver plan maestro, seccion 7.7."""
+"""safety - reglas de seguridad obligatorias en codigo (plan secciones 4 y 7.7)."""
